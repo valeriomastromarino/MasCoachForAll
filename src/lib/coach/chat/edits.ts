@@ -8,7 +8,9 @@ import { addDays } from "@/lib/dates";
 import { durLabel } from "@/lib/training/build/compose";
 import { parseIntervalsText, sectionsFromBlocks, toIntervalsText } from "@/lib/training/build/intervalsText";
 import { BAND, blocksOf, estimateTss, mid, type Section, totalSecs } from "@/lib/training/build/model";
+import { classifyWorkout } from "@/lib/training/classify";
 import { parseCap } from "@/lib/training/suggest";
+import { variantsFor } from "@/lib/training/variants";
 import { fitFor, sectionLines } from "./build";
 import type { Action, ChatContext, ChatResult, ChatState, Reply, WorkoutCard } from "./context";
 import { dayLabel, minsText } from "./helpers";
@@ -247,13 +249,13 @@ function cardFor(ctx: ChatContext, w: CalendarWorkout, sections: Section[], indo
   return { card, secs, tss, warning: fit.ok ? undefined : fit.why };
 }
 
-function update(ctx: ChatContext, state: ChatState, w: CalendarWorkout, sections: Section[], indoor: boolean, lead: string, notes: string[]): ChatResult {
-  const { card, secs, tss } = cardFor(ctx, w, sections, indoor, notes, [w.id]);
+function update(ctx: ChatContext, state: ChatState, w: CalendarWorkout, sections: Section[], indoor: boolean, lead: string, notes: string[], name = w.name): ChatResult {
+  const { card, secs, tss } = cardFor(ctx, { ...w, name }, sections, indoor, notes, [w.id]);
   const changesPlace = indoor !== onTrainer(w);
   const action: Action = {
     type: "update_workout",
     eventId: w.id,
-    name: w.name,
+    name,
     text: toIntervalsText(sections),
     secs,
     tss,
@@ -262,6 +264,20 @@ function update(ctx: ChatContext, state: ChatState, w: CalendarWorkout, sections
     ...(changesPlace ? { indoor } : {}),
   };
   return ask(state, action, `${lead} La scrivo su Intervals?`, [], { workout: card }, { intent: "modifica", eventId: w.id, date: w.date });
+}
+
+/**
+ * «fammi il 30/30 al posto del 5x4»: another version of the same session, the same ones the Stagione offers
+ * (`variantsFor`): same type and about the same time, from the library when it has it. Null when that format is not a
+ * version of this session (a 30/30 asked on a threshold day).
+ */
+export function formato(ctx: ChatContext, state: ChatState, w: CalendarWorkout, key: string): ChatResult | null {
+  const c = classifyWorkout({ id: -1, name: w.name, type: w.type, secs: w.secs, tss: w.tss, description: w.description, blocks: w.blocks, indoor: w.indoor });
+  const indoor = onTrainer(w);
+  const v = variantsFor({ current: { cls: c.cls, name: w.name, mins: w.secs ? w.secs / 60 : c.mins }, indoor, ftp: ftpFor(ctx, indoor), pool: ctx.library.map(classifyWorkout) }).find((x) => x.key === key);
+  if (!v) return null;
+  const sections = v.lib ? (parseIntervalsText(v.lib.w.description, ftpFor(ctx, indoor)) ?? sectionsFromBlocks(v.lib.w.blocks)) : v.sections;
+  return update(ctx, state, w, sections, indoor, `Ecco ${dayOf(ctx, w.date)} con il ${v.label} al posto di «${w.name}»: ${v.lib ? `dalla tua libreria, ${v.work}` : v.work}.`, [`${v.why[0].toUpperCase()}${v.why.slice(1)}.`], v.lib ? v.lib.w.name : v.name);
 }
 
 export function durata(ctx: ChatContext, state: ChatState, text: string): ChatResult {

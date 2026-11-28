@@ -197,6 +197,12 @@ export function command(text: string, raw: string, ctx: ChatContext, state: Chat
   if ("many" in tg) return which(state, tg.many, easier ? "Rendi più facile" : harder ? "Rendi più dura" : "Cambia");
   const w = tg.w;
   if (easier || harder) return E.intensita(ctx, state, w, harder && !easier);
+  // «il 30/30», «un over-under»: another version of the same session, as in the Stagione.
+  const fmt = /\b30 ?\/ ?30\b/.test(main) ? "30-30" : /\b40 ?\/ ?20\b/.test(main) ? "40-20" : /\b30 ?\/ ?15\b|\bronnestad\b/.test(main) ? "30-15" : /\bover ?-? ?under\b/.test(main) ? "over-under" : null;
+  if (fmt) {
+    const r = E.formato(ctx, state, w, fmt);
+    if (r) return r;
+  }
   if (structure) {
     const reps = Number(structure[1]);
     const len = Number(structure[2]);

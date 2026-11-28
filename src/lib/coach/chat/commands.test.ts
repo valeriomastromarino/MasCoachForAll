@@ -58,6 +58,12 @@ describe("changes to a planned session", () => {
     // «la soglia 3x10» names the session: alone it is not a change.
     expect(confirm(one("cambiami la soglia con qualcosa di più facile"))).toMatchObject({ type: "update_workout", eventId: "ev-soglia" });
   });
+  it("another version of the same session: «l'over-under al posto della soglia 3x10»", () => {
+    const r = one(`fammi un over-under al posto della soglia di ${SOGLIA}`);
+    expect(confirm(r)).toMatchObject({ type: "update_workout", eventId: "ev-soglia" });
+    expect((r.reply.confirm as { name?: string }).name).toMatch(/^Soglia Over-under \d+'$/);
+    expect(r.reply.text).toMatch(/Over-under/);
+  });
   it("«invece di»: the length, the place, the day", () => {
     expect(confirm(one(`${LUNGA} invece di 3 ore fammi fare 4 ore`))?.secs).toBeGreaterThan(230 * 60);
     expect(confirm(one("la soglia falla sui rulli invece che fuori"))).toMatchObject({ type: "update_workout", indoor: true });

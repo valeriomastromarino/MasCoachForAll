@@ -47,24 +47,29 @@ const library = createStore<LibraryWorkout[] | null>(null);
 let libraryState: "idle" | "loading" | "ok" = "idle";
 let libraryTries = 0;
 /** Until 18 November 2026 a failed read left an empty library for the whole session ("nothing fits today" until a restart). */
-function loadLibrary() {
+function loadLibrary(): Promise<void> {
   libraryState = "loading";
-  void getJson<{ folders: { workouts: LibraryWorkout[] }[] }>("/api/library").then((j) => {
+  return getJson<{ folders: { workouts: LibraryWorkout[] }[] }>("/api/library").then((j) => {
     if (j) {
       libraryState = "ok";
       library.set(j.folders.flatMap((f) => f.workouts));
       return;
     }
     libraryState = "idle";
-    if (++libraryTries < MAX_TRIES) setTimeout(() => libraryState === "idle" && loadLibrary(), RETRY_MS);
+    if (++libraryTries < MAX_TRIES) setTimeout(() => libraryState === "idle" && void loadLibrary(), RETRY_MS);
   });
 }
 export function useLibrary(): LibraryWorkout[] | null {
   const v = useSyncExternalStore(library.subscribe, library.get, () => null);
   useEffect(() => {
-    if (libraryState === "idle") loadLibrary();
+    if (libraryState === "idle") void loadLibrary();
   }, []);
   return v;
+}
+/** Reads the library again after the app saved a workout in it (a version of a session chosen in the Stagione). */
+export function refreshLibrary(): Promise<void> {
+  libraryTries = 0;
+  return loadLibrary();
 }
 
 // ── Workouts on the next days ────────────────────────────────────────────────────────────────────

@@ -13,10 +13,13 @@ import { recentFromRides } from "@/lib/training/done";
 import { lightWeekAdvice, PHASE_INFO, type PhaseId, type SeasonPlan, type SeasonSetup } from "@/lib/training/season";
 import { saveSeason } from "@/lib/training/seasonStore";
 import { fastedOk, parseCap } from "@/lib/training/suggest";
+import { type Variant, variantsFor } from "@/lib/training/variants";
 import { type DayView, freezeWeek, moveChoice, seasonWeeks, setChoice, type WeekView } from "@/lib/training/weeks";
+import { sectionsFromBlocks, toIntervalsText } from "@/lib/training/build/intervalsText";
 import { dayLabel, Modal, send, WorkoutProfile } from "../calendar/shared";
 import { scheduleCloudPush } from "../data/cloud";
-import { refreshSeasonCalendar, useLibrary, useLife, useOverrides, useSeasonCalendar } from "../data/trainingData";
+import { refreshLibrary, refreshSeasonCalendar, useLibrary, useLife, useOverrides, useSeasonCalendar } from "../data/trainingData";
+import { apiFetch } from "../data/transport";
 
 export const PHASE_COLOR: Record<PhaseId, string> = {
   base_1: "var(--hrv)",
@@ -44,7 +47,7 @@ const subscribeProfile = (cb: () => void) => {
   return () => window.removeEventListener(PROFILE_EVENT, cb);
 };
 
-type Sheet = { week: number; date: string; cls: WorkoutClass | null; all: boolean; confirmRemove: boolean };
+type Sheet = { week: number; date: string; cls: WorkoutClass | null; all: boolean; confirmRemove: boolean; variant?: string };
 
 export function SeasonWeeks({ data, setup, plan }: { data: DashboardData; setup: SeasonSetup; plan: SeasonPlan }) {
   const today = data.today;
@@ -60,7 +63,7 @@ export function SeasonWeeks({ data, setup, plan }: { data: DashboardData; setup:
   // The plan can get shorter while the page stays open (a new week starts): the chosen tab stays inside it.
   const sel = Math.min(picked, Math.max(0, plan.weeks.length - 1));
   const [sheet, setSheet] = useState<Sheet | null>(null);
-  const [toast, setToast] = useState<{ text: string; undo?: SeasonSetup } | null>(null);
+  const [toast, setToast] = useState<{ text: string; undo?: SeasonSetup; undoRun?: () => Promise<void> } | null>(null);
   const [busy, setBusy] = useState("");
   const strip = useRef<HTMLDivElement>(null);
 
@@ -152,6 +155,51 @@ export function SeasonWeeks({ data, setup, plan }: { data: DashboardData; setup:
   const replace = (w: WeekView, date: string, id: number, name: string) => {
     editWeek(w, (c) => setChoice(c, date, id), `Scelto: ${name}`);
     setSheet((s) => (s ? { ...s, cls: null } : s));
+  };
+  /**
+   * Another version of the same session (28 November 2026). On the Intervals calendar the event is rewritten (with
+   * «Annulla»); in the week a library version is chosen as it is, a built one is saved once in the library (folder
+   * «MasCoach Coach», the same name is reused) and then chosen like any other.
+   */
+  const applyVariant = async (w: WeekView, d: DayView, v: Variant) => {
+    setSheet(null);
+    if (d.kind === "cal" && d.event) {
+      const ev = d.event;
+      const text = v.lib ? v.lib.w.description || toIntervalsText(sectionsFromBlocks(v.lib.w.blocks)) : toIntervalsText(v.sections);
+      setBusy("variant");
+      const err = await send(`/api/calendar/events/${ev.id}`, "PATCH", { name: v.name, description: text, secs: v.mins * 60 });
+      setBusy("");
+      if (err) return setToast({ text: `Non riuscito: ${err}` });
+      void refreshSeasonCalendar();
+      return setToast({
+        text: `Su Intervals ora è «${v.label}»`,
+        undoRun: async () => {
+          const back = await send(`/api/calendar/events/${ev.id}`, "PATCH", { name: ev.name, description: ev.description ?? "", secs: ev.secs ?? undefined });
+          void refreshSeasonCalendar();
+          setToast({ text: back ? `Non riuscito: ${back}` : "Rimessa com'era su Intervals" });
+        },
+      });
+    }
+    if (v.lib) return replace(w, d.date, v.lib.w.id, v.lib.w.name);
+    let id = (library ?? []).find((x) => x.name === v.name)?.id;
+    if (id == null) {
+      setBusy("variant");
+      try {
+        const res = await apiFetch("/api/library", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: v.name, text: toIntervalsText(v.sections), indoor: !!d.indoor }) });
+        const json = (await res.json().catch(() => ({}))) as { id?: number; error?: string };
+        if (!res.ok || typeof json.id !== "number") {
+          setBusy("");
+          return setToast({ text: `Non riuscito: ${json.error ?? res.statusText}` });
+        }
+        id = json.id;
+        await refreshLibrary();
+      } catch (e) {
+        setBusy("");
+        return setToast({ text: `Non riuscito: ${e instanceof Error ? e.message : String(e)}` });
+      }
+      setBusy("");
+    }
+    editWeek(w, (c) => setChoice(c, d.date, id), `Scelto: ${v.label}`);
   };
   const remove = async (w: WeekView, d: DayView) => {
     setSheet(null);
@@ -372,6 +420,20 @@ export function SeasonWeeks({ data, setup, plan }: { data: DashboardData; setup:
               Annulla
             </button>
           )}
+          {toast.undoRun && (
+            <button
+              type="button"
+              disabled={!!busy}
+              className="font-semibold underline"
+              onClick={() => {
+                const run = toast.undoRun!;
+                setToast(null);
+                void run();
+              }}
+            >
+              Annulla
+            </button>
+          )}
         </div>
       )}
 
@@ -387,6 +449,9 @@ export function SeasonWeeks({ data, setup, plan }: { data: DashboardData; setup:
           roadOnly={!!profile?.disciplina && !/mtb/i.test(profile.disciplina)}
           fasted={(c) => fastedOk(profile, c)}
           weekdayCap={parseCap(profile?.durataFeriali) ?? 120}
+          ftp={data.athlete.ftp}
+          indoorFtp={data.athlete.indoorFtp}
+          onVariant={(w, d, v) => void applyVariant(w, d, v)}
           onMove={move}
           onReplace={replace}
           onRemove={remove}
@@ -489,6 +554,9 @@ function DaySheet(props: {
   /** Fasted workouts the athlete's sheet accepts (the same rule as the engine). */
   fasted: (c: Classified) => boolean;
   weekdayCap: number;
+  ftp: number | null;
+  indoorFtp: number | null;
+  onVariant: (w: WeekView, d: DayView, v: Variant) => void;
   onMove: (w: WeekView, d: DayView, to: string) => void;
   onReplace: (w: WeekView, date: string, id: number, name: string) => void;
   onRemove: (w: WeekView, d: DayView) => void;
@@ -515,6 +583,12 @@ function DaySheet(props: {
   const sameType = ride && d.c?.cls === cls;
   const shorter = sameType ? ofClass.filter((c) => Math.round(c.mins) < now).pop() : undefined;
   const longer = sameType ? ofClass.find((c) => Math.round(c.mins) > now) : undefined;
+  // Other versions of the same session: same type, about the same time (also for a workout already on Intervals).
+  const variants =
+    ride && d.c && d.mins && d.date >= today
+      ? variantsFor({ current: { cls: d.c.cls, name: d.name ?? "", mins: d.mins, id: d.workout?.id ?? null }, indoor: !!d.indoor, ftp: d.indoor ? (props.indoorFtp ?? props.ftp) : props.ftp, pool })
+      : [];
+  const picked = variants.find((v) => v.key === sheet.variant) ?? null;
   const chip = "flex flex-col items-center gap-0.5 rounded-xl py-1.5";
   return (
     <Modal
@@ -561,9 +635,46 @@ function DaySheet(props: {
         </>
       )}
 
+      {variants.length > 0 && (
+        <>
+          <h3 className="mb-1.5 mt-4 text-xs font-semibold">
+            Altre versioni <span className="font-normal text-faint">· stesso tipo, stessa durata</span>
+          </h3>
+          <div className="space-y-1.5">
+            {variants.map((v) => {
+              const on = v.key === sheet.variant;
+              return (
+                <button
+                  key={v.key}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setSheet({ ...sheet, variant: on ? undefined : v.key })}
+                  className="grid w-full grid-cols-[minmax(0,1fr)_76px] items-center gap-2.5 rounded-xl px-2.5 py-2 text-left"
+                  style={on ? { border: "1.5px solid var(--brand)", background: "var(--accent-bg)" } : { border: "1px solid var(--border)", background: "var(--background)" }}
+                >
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-semibold leading-tight">
+                      {v.label}
+                      {v.lib && (
+                        <span className="ml-1.5 rounded-full px-1.5 align-[1px] text-[10px] font-medium leading-4" style={{ background: "var(--good-bg)", color: "var(--good-ink)" }}>
+                          nella libreria
+                        </span>
+                      )}
+                    </span>
+                    <span className="num block text-[11px] leading-snug text-muted">{v.work} · {v.mins} min · TSS {v.tss}</span>
+                    <span className="block text-[11px] leading-snug text-faint">{v.why}</span>
+                  </span>
+                  <WorkoutProfile blocks={v.blocks} height={26} axis={false} />
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+
       {editable && (
         <>
-          <h3 className="mb-1.5 mt-4 text-xs font-semibold">{ride ? "Cambia con" : "Aggiungi"} <span className="font-normal text-faint">· dalla tua libreria</span></h3>
+          <h3 className="mb-1.5 mt-4 text-xs font-semibold">{ride ? "Cambia tipo" : "Aggiungi"} <span className="font-normal text-faint">· dalla tua libreria</span></h3>
           <div className="flex flex-wrap gap-1.5">
             {types.map((t) => (
               <button
@@ -632,7 +743,11 @@ function DaySheet(props: {
             ))}
         </div>
       )}
-      {ride && d.kind !== "cal" && props.near && d.date >= today ? (
+      {picked ? (
+        <button type="button" disabled={!!props.busy} onClick={() => props.onVariant(week, d, picked)} className="mt-4 h-10 w-full rounded-full text-sm font-semibold disabled:opacity-60" style={{ background: "var(--brand)", color: "var(--on-brand)" }}>
+          {props.busy === "variant" ? "Cambio…" : `Usa ${picked.label}${d.kind === "cal" ? " · aggiorna Intervals" : ""}`}
+        </button>
+      ) : ride && d.kind !== "cal" && props.near && d.date >= today ? (
         <button type="button" disabled={!!props.busy} onClick={() => props.onSchedule(week, d)} className="mt-4 h-10 w-full rounded-full text-sm font-semibold disabled:opacity-60" style={{ background: "var(--accent-bg)", color: "var(--accent-ink)" }}>
           Programma su Intervals
         </button>
