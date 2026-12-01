@@ -110,7 +110,7 @@ export type IcuFolder = { id: number; name?: string | null; type?: string | null
 
 export type IcuPowerModel = { type: string; criticalPower?: number; wPrime?: number; pMax?: number; ftp?: number };
 
-export type IcuPowerCurve = { secs: number[]; values?: number[]; watts?: number[]; powerModels?: IcuPowerModel[] };
+export type IcuPowerCurve = { id?: string; secs: number[]; values?: number[]; watts?: number[]; powerModels?: IcuPowerModel[] };
 
 export type RawData = {
   source: "intervals" | "demo";
@@ -125,4 +125,6 @@ export type RawData = {
   powerCurve: IcuPowerCurve | null;
   /** Best powers of the current and the previous calendar month. */
   monthCurves: { current: IcuPowerCurve | null; previous: IcuPowerCurve | null };
+  /** Best powers over the same 84 days one year earlier (Tendenze: am I stronger than a year ago?). */
+  yearAgoCurve: IcuPowerCurve | null;
 };

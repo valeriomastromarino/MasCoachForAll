@@ -59,6 +59,8 @@ export type DashboardData = {
   /** Intervals.icu's own power-duration models on the same curve, for comparison. */
   icuModels: { name: string; cp: number; ftp: number | null }[];
   mmp: MmpPoint[];
+  /** Same curve over the same 84 days one year earlier (empty when Intervals has none). */
+  mmpYearAgo: MmpPoint[];
   pmc: { date: string; ctl: number; atl: number; tsb: number; load: number }[];
   /** Overnight markers per day. HRV is analysed on ln rMSSD and converted back to ms for display. */
   recovery: {
@@ -217,10 +219,11 @@ export function buildDashboard(raw: RawData, displayDays = 120): DashboardData {
     num([...raw.wellness].reverse().find((w) => isNum(w.weight))?.weight) ??
     num(raw.athlete.weight);
 
-  const curveWatts = raw.powerCurve?.values ?? raw.powerCurve?.watts ?? [];
-  const mmp: MmpPoint[] = (raw.powerCurve?.secs ?? [])
-    .map((secs, i) => ({ secs, watts: curveWatts[i] }))
-    .filter((p) => isNum(p.watts) && p.watts > 0);
+  const toMmp = (c: RawData["powerCurve"] | undefined): MmpPoint[] => {
+    const watts = c?.values ?? c?.watts ?? [];
+    return (c?.secs ?? []).map((secs, i) => ({ secs, watts: watts[i] })).filter((p): p is MmpPoint => isNum(p.watts) && p.watts > 0);
+  };
+  const mmp = toMmp(raw.powerCurve);
 
   const distDays = 28;
   const distFrom = addDays(today, -distDays + 1);
@@ -274,6 +277,7 @@ export function buildDashboard(raw: RawData, displayDays = 120): DashboardData {
       .filter((m) => isNum(m.criticalPower))
       .map((m) => ({ name: MODEL_NAMES[m.type] ?? m.type, cp: m.criticalPower!, ftp: num(m.ftp) })),
     mmp,
+    mmpYearAgo: toMmp(raw.yearAgoCurve),
     pmc,
     recovery,
     status: {

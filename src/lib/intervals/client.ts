@@ -109,17 +109,24 @@ export async function fetchIntervals(historyDays: number): Promise<RawData> {
   const prevEnd = addDays(monthStart, -1);
   const prevStart = prevEnd.slice(0, 8) + "01";
 
+  // 84 days ≈ the window most coaches use for a current power profile; "r.from.to" is a date range.
+  const wanted = {
+    now: "84d",
+    month: `r.${monthStart}.${today}`,
+    prev: `r.${prevStart}.${prevEnd}`,
+    yearAgo: `r.${addDays(today, -365 - 83)}.${addDays(today, -365)}`,
+  };
   const [athlete, wellness, activities, events, curves] = await Promise.all([
     icu<IcuAthlete>(`/athlete/${id}`),
     icu<IcuWellness[]>(`/athlete/${id}/wellness`, { oldest, newest: today }),
     icu<IcuActivity[]>(`/athlete/${id}/activities`, { oldest: addDays(today, -365), newest: today }),
     icu<IcuEvent[]>(`/athlete/${id}/events`, { oldest: addDays(today, -7 * 9), newest: addDays(today, 14) }).catch(() => []),
-    // 84 days ≈ the window most coaches use for a current power profile; "r.from.to" is a date range.
-    icu<{ list?: IcuPowerCurve[] }>(`/athlete/${id}/power-curves.json`, {
-      type: "Ride",
-      curves: `84d,r.${monthStart}.${today},r.${prevStart}.${prevEnd}`,
-    }).catch(() => ({ list: [] })),
+    icu<{ list?: IcuPowerCurve[] }>(`/athlete/${id}/power-curves.json`, { type: "Ride", curves: Object.values(wanted).join(",") }).catch(() => ({ list: [] })),
   ]);
+  // Intervals leaves out a curve with no rides in it (the month on its first day): the others move up a place,
+  // so each one is looked up by its id. Until 1 December 2026 they were read by position, and on the first of the
+  // month last month's records showed as this month's.
+  const curve = (key: string) => curves.list?.find((c) => c.id === key) ?? null;
 
   return {
     source: "intervals",
@@ -128,8 +135,9 @@ export async function fetchIntervals(historyDays: number): Promise<RawData> {
     wellness,
     activities,
     events,
-    powerCurve: curves.list?.[0] ?? null,
-    monthCurves: { current: curves.list?.[1] ?? null, previous: curves.list?.[2] ?? null },
+    powerCurve: curve(wanted.now),
+    monthCurves: { current: curve(wanted.month), previous: curve(wanted.prev) },
+    yearAgoCurve: curve(wanted.yearAgo),
   };
 }
 
@@ -150,7 +158,8 @@ export async function fetchHistory(from: string, today: string): Promise<{
       curves: years.map((y) => `r.${y}-01-01.${y}-12-31`).join(","),
     }).catch(() => ({ list: [] })),
   ]);
-  return { activities, wellness, yearCurves: Object.fromEntries(years.map((y, i) => [y, curves.list?.[i] ?? null])) };
+  // By id, not position: Intervals leaves out the curve of a year with no rides.
+  return { activities, wellness, yearCurves: Object.fromEntries(years.map((y) => [y, curves.list?.find((c) => c.id === `r.${y}-01-01.${y}-12-31`) ?? null])) };
 }
 
 // ── Calendar: read and write ────────────────────────────────────────────────────────────────────────

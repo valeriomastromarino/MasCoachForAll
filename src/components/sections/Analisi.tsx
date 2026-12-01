@@ -1,6 +1,6 @@
 "use client";
 
-// Phone app: Forma, Potenza, Cuore and Recupero as the tabs of one page (the full app keeps four pages).
+// Phone app: Forma, Potenza, Cuore, Recupero and Tendenze as the tabs of one page (the full app keeps four pages).
 // The tall ones (Potenza, Cuore, Recupero) open cut short, with a button for the rest.
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +9,7 @@ import Cuore from "./Cuore";
 import Forma from "./Forma";
 import Potenza from "./Potenza";
 import Recupero from "./Recupero";
+import Tendenze from "./Tendenze";
 import { PageTitle } from "./SectionPage";
 
 const TABS = [
@@ -16,6 +17,7 @@ const TABS = [
   { id: "potenza", label: "Potenza", href: "/analisi/potenza", View: Potenza },
   { id: "cuore", label: "Cuore", href: "/analisi/cuore", View: Cuore },
   { id: "recupero", label: "Recupero", href: "/analisi/recupero", View: Recupero },
+  { id: "tendenze", label: "Tendenze", href: "/analisi/tendenze", View: Tendenze },
 ] as const;
 
 const CLAMP_PX = 900;
@@ -84,9 +86,14 @@ export default function Analisi() {
         <PageTitle>Analisi</PageTitle>
         <Segmented label="Vista dell'analisi" items={[...TABS]} current={tab.id} onPick={(t) => router.replace(t.href)} />
       </div>
-      <Clamp reset={tab.id}>
+      {/* Tendenze is three cards meant to be read together: not cut short. */}
+      {tab.id === "tendenze" ? (
         <View />
-      </Clamp>
+      ) : (
+        <Clamp reset={tab.id}>
+          <View />
+        </Clamp>
+      )}
     </div>
   );
 }

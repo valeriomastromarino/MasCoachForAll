@@ -113,6 +113,7 @@ export function demoData(historyDays: number): RawData {
     source: "demo",
     events,
     monthCurves: { current: scaled(0.96), previous: scaled(0.98) },
+    yearAgoCurve: scaled(0.95),
     today,
     athlete: {
       name: "Atleta demo",
