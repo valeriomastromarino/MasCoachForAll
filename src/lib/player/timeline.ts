@@ -17,6 +17,9 @@ export type PlayerStep = {
   label: string | null;
   /** Coggan zone of the (mean) target, for the colours of the profile. */
   zone: number;
+  /** Guided tests: ridden all out in resistance (the target is only a hint), and the steps of the ramp. */
+  free?: boolean;
+  rampTest?: boolean;
 };
 
 export type PlayerWorkout = {
@@ -28,6 +31,8 @@ export type PlayerWorkout = {
   description: string | null;
   steps: PlayerStep[];
   totalSecs: number;
+  /** A guided FTP test (lib/player/fitnessTests.ts). */
+  test?: "rampa" | "20" | "cp";
 };
 
 /** Middle of a Coggan zone as a fraction of FTP (zone 7: 1.6). */

@@ -271,6 +271,70 @@
   }
 }
 
+/* ── Movement (1 December 2026, «Animazioni più fluide» of docs/anteprime-novita-2026-12-01.html) ──────────────────
+   One easing for the whole app: fast start, long soft landing. Everything here switches off with «Riduci animazioni». */
+:root {
+  --ease-out: cubic-bezier(0.22, 0.8, 0.24, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Buttons sink a little under the finger. `.press` anywhere; in the phone app also every button and link-card. */
+.press,
+:root[data-compact] button:not(:disabled),
+:root[data-compact] a.card,
+:root[data-compact] a[class*="rounded-full"] {
+  transition: transform 0.14s var(--ease-out), filter 0.14s var(--ease-out);
+}
+.press:active,
+:root[data-compact] button:not(:disabled):active,
+:root[data-compact] a[class*="rounded-full"]:active {
+  transform: scale(0.96);
+  filter: brightness(0.94);
+}
+:root[data-compact] a.card:active {
+  transform: scale(0.985);
+}
+
+/* While data loads: the outline of the cards, a light sweeping over it. */
+.skeleton-line {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--neutral-bg) 0%, color-mix(in srgb, var(--neutral-bg) 40%, var(--surface)) 50%, var(--neutral-bg) 100%);
+  background-size: 200% 100%;
+  animation: skeleton-sweep 1.3s linear infinite;
+}
+@keyframes skeleton-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+/* What arrives after the outline settles in its place. */
+@keyframes settle-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.settle-in {
+  animation: settle-in 0.32s var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press,
+  :root[data-compact] button,
+  :root[data-compact] a {
+    transition: none !important;
+    transform: none !important;
+  }
+  .skeleton-line,
+  .settle-in {
+    animation: none !important;
+  }
+}
+
 html {
   /* Nothing may make the page wider than the phone: a sideways drift drags the fixed bottom bar off screen. */
   overflow-x: clip;
@@ -371,5 +435,21 @@ body {
 @media (max-width: 359px) {
   .topbar-logo {
     zoom: 0.82;
+  }
+}
+
+/* First launch (1 December 2026): the logo draws itself, line after line. */
+@keyframes logo-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+.logo-draw {
+  transform-origin: left;
+  animation: logo-draw 1.1s var(--ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo-draw {
+    animation: none;
   }
 }

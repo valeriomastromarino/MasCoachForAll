@@ -3,6 +3,7 @@ import { ThemeToggle } from "@/components/brand/ThemeToggle";
 import { CoachAiCard } from "@/components/coach/CoachAiCard";
 import { ProfileCard } from "@/components/firstrun/ProfileCard";
 import { DataCard } from "@/components/sections/DataCard";
+import { DiagnosticaCard } from "@/components/sections/DiagnosticaCard";
 import { SectionHeading } from "@/components/sections/SectionPage";
 import { StravaCard } from "@/components/strava/StravaCard";
 
@@ -31,6 +32,8 @@ export default function Page() {
       <StravaCard />
       <CoachAiCard />
       <ProfileCard />
+      <h2 className="pt-3 text-xs font-medium uppercase tracking-wide text-muted">Diagnostica</h2>
+      <DiagnosticaCard />
     </div>
   );
 }

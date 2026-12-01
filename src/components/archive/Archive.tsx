@@ -131,7 +131,7 @@ async function fetchPage(before?: string): Promise<ActivitiesPage | { error: str
   }
 }
 
-export default function Archive({ section = "uscite", initialFilter = "bici" }: { section?: "uscite" | "test"; initialFilter?: Filter }) {
+export default function Archive({ section = "uscite", initialFilter = "bici", intro }: { section?: "uscite" | "test"; initialFilter?: Filter; intro?: React.ReactNode }) {
   const router = useRouter();
   const [state, setState] = useState<LoadState>({ pages: [], loading: true, error: null, exhausted: false });
   const [filter, setFilter] = useState<Filter>(initialFilter);
@@ -215,6 +215,7 @@ export default function Archive({ section = "uscite", initialFilter = "bici" }: 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4 px-4 py-4 sm:py-6">
       <SectionHeading id={section} />
+      {intro}
       {oldestLoaded && (
         <p className="-mt-3 text-xs text-faint">
           Attività da Intervals.icu caricate dal{" "}

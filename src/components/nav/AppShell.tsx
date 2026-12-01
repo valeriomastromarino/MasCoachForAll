@@ -4,24 +4,27 @@
 // pages (Oggi, Piano, Coach, Uscite: design D of 19 November 2026) sit side by side in a pager: the page follows the finger.
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useCompact } from "@/lib/compact";
+import { installPressMemory } from "@/lib/sheetMotion";
 import { isApp } from "@/lib/native";
 import { setPagerPos } from "@/lib/pagerPos";
 import { TopBarView } from "../brand/TopBar";
 import { useChartTouchDismiss } from "../chartTouch";
 import Archive from "../archive/Archive";
+import { installErrorCapture } from "../data/errlog";
 import { WidgetSync } from "../data/WidgetSync";
 import Coach from "../sections/Coach";
 import Oggi from "../sections/Oggi";
 import Piano from "../sections/Piano";
+import { PageBoundary } from "./PageBoundary";
 import { replacePath } from "./replacePath";
 import { useCurrentPath } from "./useCurrentPath";
 import { TAB_PATHS, tabIndex, tabPath } from "./tabs";
 
-const PAGES: { render: () => React.ReactNode; fill?: boolean }[] = [
-  { render: () => <Oggi /> },
-  { render: () => <Piano /> },
-  { render: () => <Coach />, fill: true },
-  { render: () => <Archive /> },
+const PAGES: { name: string; render: () => React.ReactNode; fill?: boolean }[] = [
+  { name: "Oggi", render: () => <Oggi /> },
+  { name: "Piano", render: () => <Piano /> },
+  { name: "Coach", render: () => <Coach />, fill: true },
+  { name: "Uscite", render: () => <Archive /> },
 ];
 
 /** The finger has been still this long: the page is settled. */
@@ -103,7 +106,7 @@ function TabPager({ index }: { index: number }) {
           aria-hidden={i !== index}
           className={"h-full w-full min-w-full flex-none snap-center snap-always overscroll-y-contain pb-[var(--nav-h)] " + (p.fill ? "overflow-hidden" : "overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}
         >
-          {mounted.includes(i) && p.render()}
+          {mounted.includes(i) && <PageBoundary name={p.name}>{p.render()}</PageBoundary>}
         </section>
       ))}
     </div>
@@ -114,6 +117,11 @@ function Shell({ children, header }: { children: React.ReactNode; header?: React
   const path = useCurrentPath();
   const compact = useCompact();
   useChartTouchDismiss();
+  // Errors nobody caught go to the log (Impostazioni → Diagnostica).
+  useEffect(() => {
+    installErrorCapture();
+    installPressMemory();
+  }, []);
   // The phone app's own sizes in globals.css (13 px text at least, room for the «Pedala» button) hang on this attribute.
   useEffect(() => {
     document.documentElement.toggleAttribute("data-compact", compact);
@@ -136,8 +144,10 @@ function Shell({ children, header }: { children: React.ReactNode; header?: React
     <>
       <TopBarView path={path} compact={compact} index={index} />
       {header}
-      <main id="contenuto" key={compact ? section : "all"} className="flex min-h-0 flex-1 flex-col" style={compact ? { animation: "page-in 0.22s ease-out" } : undefined}>
-        {children}
+      <main id="contenuto" key={compact ? section : "all"} className="flex min-h-0 flex-1 flex-col" style={compact ? { animation: "page-in 0.28s var(--ease-out)" } : undefined}>
+        <PageBoundary key={path} name={path === "/" ? "Oggi" : path}>
+          {children}
+        </PageBoundary>
       </main>
     </>
   );

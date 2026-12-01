@@ -11,6 +11,7 @@ import type {
   IcuFolder,
   IcuLibraryWorkout,
   IcuPowerCurve,
+  IcuSportSettings,
   IcuWellness,
   RawData,
 } from "./types";
@@ -195,6 +196,14 @@ export async function fetchEvent(eventId: string): Promise<IcuEvent> {
 /** Changes some fields of a planned event; a new description makes Intervals.icu re-read the workout steps. */
 export async function updateEvent(eventId: string, patch: Partial<Omit<IcuEvent, "id">>): Promise<IcuEvent> {
   return icu<IcuEvent>(`/athlete/${athleteId()}/events/${encodeURIComponent(eventId)}`, {}, { method: "PUT", body: patch });
+}
+
+/**
+ * New FTP of the cycling settings (road and trainer), after a guided test the athlete chose to keep. `Ride` names the
+ * settings of every bike type (Ride, VirtualRide, Gravel…): GET /sport-settings/Ride reads the same one (checked 1 December 2026).
+ */
+export async function updateRideFtp(ftp: number, indoorFtp: number): Promise<IcuSportSettings> {
+  return icu<IcuSportSettings>(`/athlete/${athleteId()}/sport-settings/Ride`, {}, { method: "PUT", body: { ftp, indoor_ftp: indoorFtp } });
 }
 
 /** One activity with every field Intervals.icu has on it (W′, joules, carbohydrate…). */

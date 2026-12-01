@@ -25,7 +25,11 @@ import {
   skipFirstRun,
 } from "@/lib/profile/profile";
 
-const STEPS = ["welcome", "key", "check", "pheno", "who", "time", "gear", "done"] as const;
+// «features» (what the app does every day) came in with the new first launch of 1 December 2026; the draft of a launch left
+// half-way keeps the index of its step, so a new step goes after the ones a draft may point at only at the end of the list.
+const STEPS = ["welcome", "key", "check", "pheno", "who", "time", "gear", "done", "features"] as const;
+/** The order on screen: «features» after the power profile, before the sheet. */
+const ORDER: StepId[] = ["welcome", "key", "check", "pheno", "features", "who", "time", "gear", "done"];
 type StepId = (typeof STEPS)[number];
 
 const field = "w-full rounded-xl px-3 py-2 text-sm outline-none";
@@ -189,7 +193,7 @@ const fmt1 = (x: number) => x.toFixed(1).replace(".", ",");
 const kg = (w: number | null | undefined) => (w === null || w === undefined ? "–" : fmt1(w));
 
 function FirstRun({ needsKey, KeyStep }: { needsKey: boolean; KeyStep?: ComponentType<{ onSaved: () => void }> }) {
-  const visible = STEPS.filter((s) => s !== "key" || needsKey);
+  const visible = ORDER.filter((s) => s !== "key" || needsKey);
   const [draft] = useState(loadDraft);
   const [stepId, setStepId] = useState<StepId>(() => {
     const id = STEPS[draft?.step ?? 0] ?? "welcome";
@@ -315,28 +319,105 @@ function FirstRun({ needsKey, KeyStep }: { needsKey: boolean; KeyStep?: Componen
     </div>
   );
 
-  let body: ReactNode;
+  // Welcome (1 December 2026): a dark screen like the app's icon, the logo drawing itself, one line on what the app does.
   if (stepId === "welcome") {
-    body = (
-      <div className="py-8 text-center">
-        <div className="font-mono text-3xl font-medium">
-          MasCoach<span style={{ color: "var(--accent-ink)" }}>▌</span>
+    return (
+      <div className="flex min-h-dvh flex-col px-6 pb-8 pt-10" style={{ background: "#12151f", color: "#f2ede8" }}>
+        <div className="flex flex-1 flex-col items-center justify-center text-center">
+          <div className="flex w-20 flex-col gap-2" aria-hidden>
+            <i className="logo-draw block h-2 rounded-full" style={{ width: "100%", background: "var(--fatigue)" }} />
+            <i className="logo-draw block h-2 rounded-full" style={{ width: "72%", marginLeft: "18%", background: "var(--fitness)", animationDelay: "0.15s" }} />
+            <i className="logo-draw block h-2 rounded-full" style={{ width: "44%", marginLeft: "36%", background: "var(--hrv)", animationDelay: "0.3s" }} />
+          </div>
+          <h1 className="mt-6 font-mono text-3xl font-medium settle-in" style={{ animationDelay: "0.45s" }}>
+            MasCoach
+            <span className="logo-cursor ml-1 inline-block h-6 w-3 translate-y-0.5 rounded-[1px]" style={{ background: "var(--fitness)" }} aria-hidden />
+          </h1>
+          <p className="mt-4 max-w-xs text-[15px] settle-in" style={{ opacity: 0.85, animationDelay: "0.6s" }}>
+            Il tuo allenatore di ciclismo. Legge il recupero ogni mattina e ti dice cosa fare.
+          </p>
+          <p className="mt-2 max-w-xs text-[13px] settle-in" style={{ opacity: 0.6, animationDelay: "0.7s" }}>
+            I dati arrivano da Intervals.icu, che li riceve dal tuo Garmin.
+          </p>
         </div>
-        <p className="mx-auto mt-4 max-w-xs text-sm text-muted">Allenamento, recupero e rulli in un&apos;app sola. I dati arrivano da Intervals.icu, che li riceve dal tuo Garmin.</p>
-        <button type="button" onClick={next} className="mt-8 w-full rounded-xl px-4 py-2.5 text-sm font-medium" style={{ background: "var(--accent-bg)", color: "var(--accent-ink)" }}>
-          Inizia
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            skipFirstRun();
-            notifyProfile();
-          }}
-          className="mt-3 text-xs text-faint underline"
-        >
-          Salta per ora
-        </button>
+        {found && !offerDone && (
+          <div className="mb-4 rounded-2xl p-4 text-left text-sm" style={{ background: "rgba(255,255,255,.07)", border: "1px solid rgba(255,255,255,.15)" }}>
+            <b>Ho trovato i tuoi dati su Intervals</b>
+            <p className="mt-1 text-[13px]" style={{ opacity: 0.75 }}>
+              {found.profile ? "Scheda atleta" : ""}
+              {found.profile && found.season ? " e " : ""}
+              {found.season ? "stagione" : ""}, salvate il {found.savedAt.slice(0, 10)}.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                applyCloud(found);
+                setOfferDone(true);
+              }}
+              className="press mt-3 min-h-11 w-full rounded-full text-sm font-semibold"
+              style={{ background: "var(--brand)", color: "var(--on-brand)" }}
+            >
+              Ripristina e apri MasCoach
+            </button>
+          </div>
+        )}
+        <div className="mx-auto w-full max-w-sm">
+          <button
+            type="button"
+            onClick={() => {
+              // «Ricomincia da zero» is the answer to the copy found: it is not offered again on the next steps.
+              if (found) setOfferDone(true);
+              next();
+            }}
+            className="press min-h-12 w-full rounded-full text-[15px] font-semibold"
+            // With a copy found, restoring is the main action and starting over the second one.
+            style={found && !offerDone ? { border: "1px solid rgba(255,255,255,.25)", color: "#f3c9b4" } : { background: "var(--brand)", color: "var(--on-brand)" }}
+          >
+            {found && !offerDone ? "Ricomincia da zero" : "Iniziamo"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              skipFirstRun();
+              notifyProfile();
+            }}
+            className="mt-2 min-h-11 w-full text-[13px] underline"
+            style={{ color: "#f3c9b4" }}
+          >
+            Salta per ora
+          </button>
+        </div>
       </div>
+    );
+  }
+
+  let body: ReactNode;
+  if (stepId === "features") {
+    const items: [string, string, string][] = [
+      ["◐", "Ti dice come stai", "verde, giallo o rosso, dal sonno e dall'HRV della notte"],
+      ["▤", "Ti dà la seduta giusta", "dalla tua libreria di Intervals, e la adatta se sei stanco"],
+      ["◎", "Ti guida sui rulli", "ERG, fascia cardio e caricamento su Intervals e Strava"],
+      ["✎", "Gli puoi scrivere", "«domani solo un'ora», «sposta la lunga a sabato»"],
+    ];
+    body = (
+      <>
+        <h2 className="text-lg font-semibold">Ogni giorno, per te</h2>
+        <p className="mt-1 text-sm text-muted">Poi qualche domanda su di te, il tuo tempo e la tua bici: servono al coach per non indovinare.</p>
+        <div className="mt-4 space-y-2">
+          {items.map(([icon, title, text], i) => (
+            <div key={title} className="settle-in flex items-center gap-3 rounded-2xl p-3" style={{ background: "var(--background)", animationDelay: `${0.08 * i}s` }}>
+              <span aria-hidden className="grid h-10 w-10 flex-none place-items-center rounded-xl text-lg" style={{ background: "var(--accent-bg)", color: "var(--accent-ink)" }}>
+                {icon}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">{title}</span>
+                <span className="block text-[13px] text-muted">{text}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+        <Buttons onBack={back} onNext={next} nextLabel="Compila la scheda" />
+      </>
     );
   } else if (stepId === "key" && KeyStep) {
     body = (
@@ -371,7 +452,7 @@ function FirstRun({ needsKey, KeyStep }: { needsKey: boolean; KeyStep?: Componen
           {rows.map(([label, text]) => (
             <div key={label} className="flex items-start gap-2.5 border-b py-2.5 text-sm" style={{ borderColor: "var(--border)" }}>
               <span className="mt-0.5 w-4 shrink-0" style={{ color: text ? "var(--good)" : "var(--faint)" }}>
-                {text ? <IconCheck size={16} /> : "…"}
+                {text ? <IconCheck size={16} className="settle-in" /> : <span className="skeleton-line mt-1" style={{ width: 14, height: 8 }} />}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="font-medium">{label}</span>
@@ -615,7 +696,10 @@ function FirstRun({ needsKey, KeyStep }: { needsKey: boolean; KeyStep?: Componen
           </div>
         </section>
       )}
-      <section className="card p-5">{body}</section>
+      {/* Each step settles in its place (1 December 2026). */}
+      <section key={stepId} className="card settle-in p-5">
+        {body}
+      </section>
     </div>
   );
 }

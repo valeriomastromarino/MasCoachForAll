@@ -1,6 +1,8 @@
 // Everything that runs during a trainer session: sensors, the session clock, recording, DFA α1,
 // the trainer target (with power match when pedals are connected), sounds and the screen wake lock.
 // A plain class (browser only) that the player screen subscribes to; see usePlayer.ts.
+import { logError } from "../data/errlog";
+import { rampFailing, rampShouldEnd } from "@/lib/player/fitnessTests";
 import { type DeviceKind, type DeviceStatus, forgetSavedDevices, HeartRateStrap, PowerMeter, Trainer } from "@/lib/ble/devices";
 import type { IndoorBikeData } from "@/lib/ble/protocol";
 import { keepScreenOn, sessionService } from "@/lib/native";
@@ -99,6 +101,8 @@ export class PlayerEngine {
   private rec: Recording | null = null;
   private moving = false;
   private lastStep = 0;
+  /** Guided ramp test: seconds in a row the athlete is failing the ramp (lib/player/fitnessTests.ts). */
+  private rampFail = 0;
   private distance = 0;
   private trace: { pos: number; w: number }[] = [];
   /** The trace keeps one point per thousandth of the workout: the average of the seconds ridden in it. */
@@ -142,6 +146,7 @@ export class PlayerEngine {
       this.trainerData = d;
       this.trainerAt = Date.now();
     });
+    this.trainer.onRefuse = (reason) => logError("Rulli", "Il rullo ha rifiutato un comando", { level: "avviso", detail: reason });
     this.levelsTop = this.trainer.levels.length - 1;
     this.hrStrap = new HeartRateStrap(changed, (hr, rr) => {
       this.hr = hr;
@@ -389,7 +394,16 @@ export class PlayerEngine {
     const r = this.readings(now);
     const pedalling = r.cadence !== null ? r.cadence > 0 : (r.power ?? 0) > 15;
     const prev = this.session;
-    const next = tick(prev, 1, pedalling, steps);
+    let next = tick(prev, 1, pedalling, steps);
+    // Ramp test: when the cadence (or the power) gives up for a few seconds the ramp is over and the cool-down starts.
+    if (this.workout.test === "rampa" && live && next.status === "running" && steps[next.stepIndex]?.rampTest) {
+      this.rampFail = rampFailing(this.rampFail, r.cadence, r.power, ergTarget(next, steps));
+      if (rampShouldEnd(this.rampFail)) {
+        this.rampFail = 0;
+        while (next.status !== "done" && steps[next.stepIndex]?.rampTest) next = skipSession(next, 1, steps);
+        this.beep(520, 600);
+      }
+    }
 
     const moving = next.status === "running" && !next.autoPaused;
     const sp = sprintPhase(next, steps, this.sprintCfg);
@@ -414,7 +428,7 @@ export class PlayerEngine {
         this.lastStep = next.stepIndex;
         this.distance += (r.speed ?? 0) / 3.6;
         // In resistance mode (also a sprint ridden in resistance) there is no ERG target to record.
-        const ergNow = next.mode === "erg" && sp.phase === "off";
+        const ergNow = next.mode === "erg" && sp.phase === "off" && !steps[next.stepIndex]?.free;
         rec.samples.push({ t: at, power: r.power, hr: r.hr, cadence: r.cadence, speed: r.speed, distance: this.distance, target: ergNow ? ergTarget(next, steps) : null, dfa: this.dfa?.alpha1 ?? null });
         this.addTrace(next.pos, r.power ?? 0);
       }
@@ -482,6 +496,8 @@ export class PlayerEngine {
     const top = lv.length - 1;
     // A sprint (warning included) is ridden in resistance mode, at the level used last (the same place on this trainer's scale).
     if (sprintPhase(s, this.workout.steps, this.sprintCfg).phase !== "off") this.trainer.setTarget({ mode: "resistance", level: lv[sprintLevelOn(this.sprintCfg, top)] ?? 0 });
+    // Guided tests: the all-out parts are ridden in resistance, at the level the athlete picks with − / +.
+    else if (this.workout.steps[s.stepIndex]?.free) this.trainer.setTarget({ mode: "resistance", level: lv[Math.min(top, s.level)] ?? 0 });
     else if (s.mode === "erg") this.trainer.setTarget({ mode: "erg", watts: Math.round(ergTarget(s, this.workout.steps) * (this.matchFactor() ?? 1) * this.softFactor()) });
     else this.trainer.setTarget({ mode: "resistance", level: lv[Math.min(top, s.level)] ?? 0 });
   }
@@ -561,6 +577,11 @@ export class PlayerEngine {
     if (sprintPhase(this.session, this.workout.steps, this.sprintCfg).phase !== "off") {
       const top = this.trainer.levels.length - 1;
       this.setSprint({ level: Math.min(top, Math.max(0, sprintLevelOn(this.sprintCfg, top) + dir)) });
+      return;
+    }
+    // In the all-out parts of a test − / + change the resistance, whatever the mode of the session.
+    if (this.workout.steps[this.session.stepIndex]?.free) {
+      this.act((s) => ({ ...adjustSession({ ...s, mode: "resistance" }, dir, this.trainer.levels.length, this.workout.steps), mode: s.mode }));
       return;
     }
     this.act((s) => adjustSession(s, dir, this.trainer.levels.length, this.workout.steps));

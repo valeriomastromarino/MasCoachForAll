@@ -4,6 +4,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { DurabilityData } from "@/lib/api/handlers";
 import type { DashboardData } from "@/lib/dashboard";
+import { logError, logResolved } from "./errlog";
 import { apiFetch } from "./transport";
 
 export type RemoteState<T> = { data: T | null; error: string | null; loading: boolean };
@@ -26,10 +27,16 @@ function createRemote<T>(url: string) {
     try {
       const res = await apiFetch(url + (refresh ? "?refresh=1" : ""));
       const json = await res.json();
-      if (res.ok) set({ data: json as T, error: null, loading: false });
-      else set({ error: json.error ?? res.statusText, loading: false });
+      if (res.ok) {
+        if (state.error) logResolved("Intervals", "dati arrivati al nuovo tentativo");
+        set({ data: json as T, error: null, loading: false });
+      } else {
+        logError("Intervals", `Intervals non ha dato i dati (${url})`, { detail: `${res.status} ${json.error ?? res.statusText}` });
+        set({ error: json.error ?? res.statusText, loading: false });
+      }
       return res.ok;
     } catch (e) {
+      logError("Intervals", `Intervals non risponde (${url})`, { level: "avviso", error: e });
       set({ error: e instanceof Error ? e.message : String(e), loading: false });
       return false;
     }

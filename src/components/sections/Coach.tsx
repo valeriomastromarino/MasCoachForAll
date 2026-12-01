@@ -4,6 +4,7 @@
 import { useCompact } from "@/lib/compact";
 import { CoachChat } from "../coach/Chat";
 import { useDashboard } from "../data/remote";
+import { PageSkeleton } from "../Skeleton";
 import { PageTitle, SectionPage } from "./SectionPage";
 
 export default function Coach() {
@@ -18,7 +19,7 @@ export default function Coach() {
         ) : (
           <>
             <PageTitle>Coach</PageTitle>
-            <p className="mt-3 text-sm text-muted">{error ?? "Carico i dati…"}</p>
+            {error ? <p className="mt-3 text-sm text-muted">{error}</p> : <div className="mt-3"><PageSkeleton label="Preparo il coach…" /></div>}
           </>
         )}
       </div>

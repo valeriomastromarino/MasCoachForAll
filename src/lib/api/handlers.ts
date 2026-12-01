@@ -27,8 +27,11 @@ import {
   saveLibraryWorkout,
   updateActivity,
   updateEvent,
+  updateRideFtp,
   uploadActivity,
 } from "../intervals/client";
+import { isTestId, testKindOf, testKindOfName, testWorkout } from "../player/fitnessTests";
+import { decodeLog, encodeLog, ERRLOG_NOTE, isErrEntry, type LogMeta } from "../errlog";
 import { CLOUD_NOTE, CLOUD_TEST, type CloudPayload, decodeCloud, encodeCloud, isCloudPayload } from "../profile/cloud";
 import { DEMO_WORKOUT_ID, demoWorkout, indoorFtp, outdoorFtp, playerWorkout } from "../player/load";
 import type { PlayerWorkout } from "../player/timeline";
@@ -224,6 +227,44 @@ async function cloud(method: string, q: URLSearchParams, body: unknown): Promise
     return ok({ ok: true });
   }
   return fail(405, "Metodo non previsto");
+}
+
+/**
+ * The copy of the app's error log on Intervals.icu (lib/errlog.ts): GET reads it, PUT replaces it. The app sends it only
+ * when the athlete leaves «Copia su Intervals» on; entries are cleaned on the phone and cleaned again here.
+ */
+async function errlog(method: string, body: unknown): Promise<ApiResult> {
+  if (!intervalsConfigured()) return DEMO_ONLY();
+  const events = await fetchEvents(ERRLOG_NOTE.date, addDays(ERRLOG_NOTE.date, 1));
+  const found = events.find((e) => e.external_id === ERRLOG_NOTE.externalId) ?? null;
+  if (method === "GET") return ok(decodeLog(found?.description));
+  if (method === "PUT") {
+    const b = (body ?? {}) as { meta?: Partial<LogMeta>; entries?: unknown[] };
+    if (!Array.isArray(b.entries)) return fail(400, "Dati non validi");
+    const entries = b.entries.filter(isErrEntry).slice(0, 200);
+    const meta: LogMeta = { version: String(b.meta?.version ?? "?").slice(0, 40), device: String(b.meta?.device ?? "?").slice(0, 60), savedAt: new Date().toISOString() };
+    const description = encodeLog(entries, meta);
+    if (found) await updateEvent(String(found.id), { name: ERRLOG_NOTE.name, description });
+    else await createEvent({ category: "NOTE", start_date_local: `${ERRLOG_NOTE.date}T00:00:00`, name: ERRLOG_NOTE.name, description, external_id: ERRLOG_NOTE.externalId });
+    return ok({ ok: true, saved: entries.length });
+  }
+  return fail(405, "Metodo non previsto");
+}
+
+/**
+ * After a guided test: the new FTP of the cycling settings, road and trainer. Only from the «Aggiorna la FTP» button of the
+ * test result, within sane limits (60–600 W, road and trainer at most 40 W apart).
+ */
+async function athleteFtp(body: unknown): Promise<ApiResult> {
+  if (!intervalsConfigured()) return DEMO_ONLY();
+  const b = (body ?? {}) as { ftp?: number; indoorFtp?: number };
+  const ftp = Math.round(Number(b.ftp));
+  const indoor = Math.round(Number(b.indoorFtp));
+  const sane = (w: number) => Number.isFinite(w) && w >= 60 && w <= 600;
+  if (!sane(ftp) || !sane(indoor) || Math.abs(ftp - indoor) > 40) return fail(400, "Valori di FTP non validi");
+  const saved = await updateRideFtp(ftp, indoor);
+  dashboardCache = null;
+  return ok({ ftp: saved.ftp ?? ftp, indoorFtp: saved.indoor_ftp ?? indoor });
 }
 
 const LIFE_CATEGORIES = ["HOLIDAY", "SICK", "INJURED"];
@@ -493,11 +534,20 @@ async function history(q: URLSearchParams): Promise<ApiResult> {
 
 async function trainerWorkout(id: string): Promise<ApiResult> {
   const today = todayIso();
+  // Guided FTP tests (lib/player/fitnessTests.ts): built in, like the trainer trial; with demo data too.
+  const kind = testKindOf(id);
+  if (kind) {
+    const ftp = intervalsConfigured() ? indoorFtp(await fetchAthlete().catch(() => null)) : indoorFtp(demoData(1).athlete);
+    return ok({ workout: testWorkout(kind, ftp, today) } satisfies TrainerWorkoutData);
+  }
   if (id === DEMO_WORKOUT_ID || !intervalsConfigured()) {
     const ftp = intervalsConfigured() ? indoorFtp(await fetchAthlete().catch(() => null)) : indoorFtp(demoData(1).athlete);
     return ok({ workout: demoWorkout(ftp, today) } satisfies TrainerWorkoutData);
   }
   const [event, athlete] = await Promise.all([fetchResolvedWorkout(id), fetchAthlete().catch(() => null)]);
+  // A test the app planned on the calendar runs with the built-in protocol (end of the ramp, resistance, result), paired with its event.
+  const planned = testKindOfName(event.name);
+  if (planned) return ok({ workout: testWorkout(planned, indoorFtp(athlete), event.start_date_local.slice(0, 10), String(event.id)) } satisfies TrainerWorkoutData);
   if (!event.workout_doc?.steps?.length) return fail(422, "Questo allenamento non ha passi strutturati su Intervals.icu");
   return ok({ workout: playerWorkout(event, indoorFtp(athlete)) } satisfies TrainerWorkoutData);
 }
@@ -508,7 +558,7 @@ async function trainerUpload(body: { fit?: string; name?: string; externalId?: s
   if (!body?.fit || !body.externalId) return fail(400, "Richiesta non valida");
   const bin = atob(body.fit);
   const file = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-  const pairedEventId = body.eventId && body.eventId !== DEMO_WORKOUT_ID ? body.eventId : null;
+  const pairedEventId = body.eventId && body.eventId !== DEMO_WORKOUT_ID && !isTestId(body.eventId) ? body.eventId : null;
   const id = await uploadActivity(file, { name: (body.name ?? "Rulli").slice(0, 200), externalId: body.externalId, pairedEventId });
   dashboardCache = null;
   return ok({ id });
@@ -540,6 +590,8 @@ export async function handleApi(method: string, path: string, body: unknown = nu
     if (method === "GET" && p === "/api/durability") return await durability(q);
     if (method === "GET" && p === "/api/history") return await history(q);
     if (p === "/api/cloud") return await cloud(method, q, body);
+    if (p === "/api/errlog") return await errlog(method, body);
+    if (method === "PUT" && p === "/api/athlete/ftp") return await athleteFtp(body);
     if (p === "/api/life" || p.startsWith("/api/life/")) return await life(method, seg(/^\/api\/life\/([^/]+)$/), q, body);
     if (p.startsWith("/api/activity/")) {
       const id = seg(/^\/api\/activity\/([^/]+)$/);

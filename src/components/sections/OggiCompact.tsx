@@ -4,6 +4,7 @@
 // «Pedala ora» (or the next one), wind, three numbers.
 import Link from "next/link";
 import type { DashboardData } from "@/lib/dashboard";
+import { CountUp } from "../CountUp";
 import { fmt, fmtDuration } from "../format";
 import { ReadinessLine } from "./parts";
 import { TodayWorkout } from "./TodayWorkout";
@@ -13,7 +14,9 @@ function Tile({ label, value, hint, href }: { label: string; value: string; hint
   return (
     <Link href={href} className="card block min-h-16 px-3 py-2.5">
       <div className="text-[13px] text-muted">{label}</div>
-      <div className="num text-xl font-semibold leading-tight">{value}</div>
+      <div className="num text-xl font-semibold leading-tight">
+        <CountUp text={value} />
+      </div>
       {hint && <div className="truncate text-[13px] text-muted">{hint}</div>}
     </Link>
   );

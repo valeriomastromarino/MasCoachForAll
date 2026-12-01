@@ -244,6 +244,8 @@ export class Trainer extends Link {
   resistanceAsGrade = false;
   /** The last target the trainer refused, until one is taken: shown on the player, never counted as applied. */
   refused: TrainerRefusal | null = null;
+  /** Told of every refusal (the player writes it in the error log). */
+  onRefuse: ((reason: string) => void) | null = null;
   private waiting: { op: number; resolve: (r: ControlResponse | null) => void } | null = null;
   private chain: Promise<unknown> = Promise.resolve();
   private desired: TrainerTarget | null = null;
@@ -394,6 +396,7 @@ export class Trainer extends Link {
 
   private refuse(target: TrainerTarget | null, reason: string): "refused" {
     this.refused = { target, reason, at: Date.now() };
+    this.onRefuse?.(reason);
     this.set(this.status);
     return "refused";
   }

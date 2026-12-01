@@ -29,7 +29,7 @@ function PedalaButton({ pathname }: { pathname: string }) {
   const on = under("/rulli")(pathname);
   return (
     // pb-1.5: the label sits on the same line as the others (they are centred in their 52 px).
-    <Link href={today ? `/rulli/${encodeURIComponent(today)}` : "/rulli"} aria-current={on ? "page" : undefined} className="flex flex-1 flex-col items-center gap-1 pb-1.5 text-[12px] font-semibold leading-none" style={{ color: "var(--accent-ink)" }}>
+    <Link href={today ? `/rulli/${encodeURIComponent(today)}` : "/rulli"} onClick={() => navigator.vibrate?.(10)} aria-current={on ? "page" : undefined} className="flex flex-1 flex-col items-center gap-1 pb-1.5 text-[12px] font-semibold leading-none" style={{ color: "var(--accent-ink)" }}>
       <span
         className="-mt-7 flex h-[58px] w-[58px] items-center justify-center rounded-full"
         style={{ background: "var(--brand)", color: "var(--on-brand)", boxShadow: on ? "0 0 0 4px var(--accent-bg), 0 6px 16px rgba(0,0,0,0.2)" : "0 6px 16px rgba(0,0,0,0.2)" }}

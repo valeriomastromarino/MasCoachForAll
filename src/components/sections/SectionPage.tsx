@@ -2,7 +2,9 @@
 
 import { useCompact } from "@/lib/compact";
 import type { DashboardData } from "@/lib/dashboard";
+import { useState } from "react";
 import { refreshAll, useDashboard } from "../data/remote";
+import { PageSkeleton } from "../Skeleton";
 import { sectionById, type SectionId } from "../nav/sections";
 
 /**
@@ -61,8 +63,10 @@ export function SectionPage({
   children: (data: DashboardData) => React.ReactNode;
 }) {
   const { data, error } = useDashboard();
+  // Opened before the data: the outline of the cards, then the page settles in its place (once, not at every visit).
+  const [waited] = useState(() => !data);
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 px-4 py-4 sm:py-6">
+    <div className={`mx-auto w-full max-w-6xl space-y-4 px-4 py-4 sm:py-6 ${waited && data ? "settle-in" : ""}`}>
       {title ?? (heading && <SectionHeading id={id} />)}
       {error && !data ? (
         <div className="card max-w-xl p-5" role="alert">
@@ -73,7 +77,7 @@ export function SectionPage({
           </button>
         </div>
       ) : !data ? (
-        <p className="text-sm text-muted">Carico i dati…</p>
+        <PageSkeleton />
       ) : (
         children(data)
       )}

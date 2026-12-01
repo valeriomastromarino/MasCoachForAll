@@ -1,6 +1,7 @@
 // Finished sessions → FIT → Intervals.icu (through the app's own API, so the key stays on the server), then Strava
 // when it is connected (components/data/strava.ts). Sessions that could not be uploaded (no internet, demo data…) stay
 // on the device and are retried later.
+import { logError, logResolved } from "../data/errlog";
 import { isApp, shareFile } from "@/lib/native";
 import { encodeFit } from "@/lib/player/fit";
 import type { Recording } from "@/lib/player/recording";
@@ -27,8 +28,12 @@ const uploadName = (rec: Recording) => (rec.scale && rec.scale < 1 ? `${rec.name
 async function withStrava(rec: Recording, fit: string, force = false): Promise<Recording> {
   if (rec.status !== "uploaded" || rec.strava?.status === "ok" || (!force && !stravaAuto())) return rec;
   const r = await sendToStrava(fit, uploadName(rec), rec.id);
-  if (r.ok) return { ...rec, strava: { status: "ok", id: r.id, error: null } };
+  if (r.ok) {
+    if (rec.strava?.status === "error") logResolved("Strava", "riprovato, riuscito");
+    return { ...rec, strava: { status: "ok", id: r.id, error: null } };
+  }
   if (r.off) return rec.strava ? { ...rec, strava: undefined } : rec;
+  logError("Strava", "Strava non ha ricevuto la seduta", { detail: r.error ?? undefined });
   return { ...rec, strava: { status: "error", error: r.error } };
 }
 
@@ -47,6 +52,8 @@ export async function uploadRecording(rec: Recording): Promise<Recording> {
   } catch (e) {
     next = { ...rec, error: e instanceof Error ? e.message : "Nessuna connessione" };
   }
+  if (next.status === "uploaded" && rec.error) logResolved("Rulli", "caricata su Intervals al nuovo tentativo");
+  else if (next.status !== "uploaded") logError("Rulli", "La seduta non è arrivata su Intervals (resta sul telefono)", { level: "avviso", detail: next.error ?? undefined });
   next = await withStrava(next, fit);
   await saveRecording(next);
   // The Oggi card and the home-screen widget now show the ride as done.

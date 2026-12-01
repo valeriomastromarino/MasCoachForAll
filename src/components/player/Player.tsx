@@ -27,6 +27,7 @@ import { bluetoothProblem, type DeviceKind } from "@/lib/ble/devices";
 import { guardBack } from "@/lib/native";
 import { DFA_VT1, DFA_VT2, dfaZone } from "@/lib/physio/dfa";
 import { workoutNotes } from "@/lib/player/notes";
+import { TestResultCard } from "./TestResultCard";
 import { summarize } from "@/lib/player/recording";
 import { SCALE_OPTIONS, stepRemaining } from "@/lib/player/session";
 import { SPRINT_LEADS, SPRINT_MAX_STEPS, SPRINT_WATTS, sprintLevelOn } from "@/lib/player/sprint";
@@ -123,7 +124,9 @@ function Metrics({ view, step }: { view: PlayerView; step: PlayerStep | undefine
   const s = view.session;
   // A sprint (and its warning) is ridden in resistance: the card shows the sprint's level.
   const sprinting = view.sprint.phase !== "off";
-  const resistance = s.mode === "resistance" || sprinting;
+  // The all-out parts of a guided test are ridden in resistance too; the plan's watts become a hint.
+  const free = Boolean(step?.free) && !sprinting;
+  const resistance = s.mode === "resistance" || sprinting || free;
   const level = sprinting ? sprintLevel(view) : s.level;
   return (
     <section className={`${card} grid grid-cols-2 overflow-hidden`} style={{ ...cardStyle, gridArea: "metrics" }} aria-label="Metriche">
@@ -133,7 +136,7 @@ function Metrics({ view, step }: { view: PlayerView; step: PlayerStep | undefine
       {/* A target the trainer refused shows here in red, where the eye is during the ride (the reason is in the trainer's row). */}
       <Metric bottom icon={<IconTarget size={15} />} color="var(--good)" label={resistance ? "Livello" : "Obiettivo"}
         value={resistance ? String(level) : fmt(view.target)} unit={resistance ? `/ ${view.levels.length - 1}` : "W"}
-        sub={view.refused ? "rifiutato dal rullo" : !resistance && s.offset ? `${s.offset > 0 ? "+" : ""}${s.offset} W su questo step` : resistance ? "resistenza" : null}
+        sub={view.refused ? "rifiutato dal rullo" : free ? `a tutta · circa ${fmt(step?.from)} W` : !resistance && s.offset ? `${s.offset > 0 ? "+" : ""}${s.offset} W su questo step` : resistance ? "resistenza" : null}
         subColor={view.refused ? "var(--critical-ink)" : undefined} />
       <Metric right icon={<IconHeart size={15} />} color="var(--rhr-ink)" label="FC" value={fmt(view.hr)} unit="bpm" />
       <Metric icon={<IconRefresh size={15} />} color="var(--fitness-ink)" label="Cadenza" value={fmt(view.cadence)} unit="rpm"
@@ -188,7 +191,15 @@ function Profile({ workout, view, onRecal }: { workout: PlayerWorkout; view: Pla
           <div className="num text-base text-muted">{next ? stepText(next, k(next)) : "Fine"}</div>
         </div>
       </div>
-      {steps[s.stepIndex]?.label && <div className="mt-1 text-xs text-muted">{steps[s.stepIndex].label}</div>}
+      {/* In a guided test the step name is the coach's line: what to do now. */}
+      {steps[s.stepIndex]?.label &&
+        (steps[s.stepIndex].free || steps[s.stepIndex].rampTest ? (
+          <div className="mt-2 rounded-xl px-3 py-2 text-sm font-medium" style={{ background: "var(--accent-bg)", color: "var(--accent-ink)" }}>
+            {steps[s.stepIndex].label}
+          </div>
+        ) : (
+          <div className="mt-1 text-xs text-muted">{steps[s.stepIndex].label}</div>
+        ))}
       <button
         type="button"
         onClick={onRecal}
@@ -707,7 +718,7 @@ function ExitSheet({ onSave, onStay, onDiscard }: { onSave: () => void; onStay: 
   );
 }
 
-function FinishSheet({ view, engine, onClose }: { view: PlayerView; engine: PlayerEngine; onClose: () => void }) {
+function FinishSheet({ view, engine, workout, onClose }: { view: PlayerView; engine: PlayerEngine; workout: PlayerWorkout; onClose: () => void }) {
   const rec = view.finished;
   if (!rec) {
     return (
@@ -734,6 +745,8 @@ function FinishSheet({ view, engine, onClose }: { view: PlayerView; engine: Play
       <div className="mt-4 rounded-xl px-3 py-2.5 text-sm" style={{ background: uploaded ? "var(--good-bg)" : rec.error ? "var(--warning-bg)" : "var(--neutral-bg)" }}>
         {view.uploading ? "Carico su Intervals.icu…" : uploaded ? "Caricata su Intervals.icu." : rec.error ? `Non caricata: ${sentence(rec.error)} Resta salvata su questo dispositivo e riprovo da Rulli.` : "Salvata sul dispositivo."}
       </div>
+      {/* A guided FTP test: the result and «Aggiorna la FTP» (1 December 2026). */}
+      {workout.test && <TestResultCard kind={workout.test} rec={rec} ftp={workout.ftp} />}
       {/* Strava (19 November 2026), when it is connected: right after Intervals.icu, or again from Rulli when it failed. */}
       {!view.uploading && rec.strava && (
         <div className="mt-2 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm" style={{ background: rec.strava.status === "ok" ? "var(--good-bg)" : "var(--warning-bg)" }}>
@@ -864,7 +877,7 @@ export function Player({ workout, onExit }: { workout: PlayerWorkout; onExit: ()
       )}
       {recal && !showFinish && <RecalSheet view={view} workout={workout} engine={engine} onClose={() => setRecal(false)} />}
       {sprintSettings && !showFinish && <SprintSheet view={view} engine={engine} onClose={() => setSprintSettings(false)} />}
-      {showFinish && <FinishSheet view={view} engine={engine} onClose={onExit} />}
+      {showFinish && <FinishSheet view={view} engine={engine} workout={workout} onClose={onExit} />}
     </div>
   );
 }

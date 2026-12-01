@@ -2,8 +2,9 @@
 
 // Pieces shared by the calendar grid and its pop-ups.
 import { IconX } from "@tabler/icons-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useCompact } from "@/lib/compact";
+import { animateSheetIn } from "@/lib/sheetMotion";
 import type { ActivityCategory } from "@/lib/activities";
 import type { CoachMark } from "@/lib/coach/marks";
 import type { WorkoutBlock } from "@/lib/workout";
@@ -34,6 +35,10 @@ export function Modal({ title, subtitle, onClose, children }: {
 }) {
   // Phone app: the pop-up sits under the bottom bar (it lives inside the pager), so leave room for it.
   const compact = useCompact();
+  const veil = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  // The sheet grows out of the card that was touched (lib/sheetMotion.ts).
+  useLayoutEffect(() => animateSheetIn(sheet.current, veil.current), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -46,11 +51,13 @@ export function Modal({ title, subtitle, onClose, children }: {
   }, [onClose]);
   return (
     <div
+      ref={veil}
       className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6"
       style={{ background: "rgba(0,0,0,.45)" }}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
+        ref={sheet}
         role="dialog"
         aria-modal="true"
         className="card max-h-[92dvh] w-full overflow-y-auto rounded-b-none p-5 sm:max-w-xl sm:rounded-b-2xl"
