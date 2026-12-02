@@ -198,14 +198,14 @@ export function crankCadence(prev: { revs: number; time: number }, cur: { revs: 
 // ── Resistance steps ("gradini") ────────────────────────────────────────────────────────────────────
 
 /**
- * Resistance levels above the lowest one: the − / + buttons go from 0 to 16 (10 until 19 November 2026, when the athlete
+ * Resistance levels above the lowest one: the − / + buttons go from 0 to 20 (10 until 19 November 2026, 16 until 2 December 2026, when the athlete
  * asked for finer steps). The same scale drives the grade used when the trainer does not take a resistance level.
  */
-export const RESISTANCE_LEVELS = 16;
+export const RESISTANCE_LEVELS = 20;
 
 /**
- * Levels the − / + buttons step through: 16 equal steps over the trainer's range, each on a value the trainer accepts
- * (a multiple of its own increment, never above its maximum); the trainer's own steps when it has no more than 16.
+ * Levels the − / + buttons step through: 20 equal steps over the trainer's range, each on a value the trainer accepts
+ * (a multiple of its own increment, never above its maximum); the trainer's own steps when it has no more than 20.
  * The player keeps positions on this scale as fractions of it, so a trainer with its own 10 steps starts at the same place.
  */
 export function resistanceSteps(range: Range | null): number[] {
@@ -217,7 +217,7 @@ export function resistanceSteps(range: Range | null): number[] {
   const count = Math.floor(span / step + 1e-9);
   if (count < 2) return [round1(r.min), round1(r.max)];
   if (count <= RESISTANCE_LEVELS) return Array.from({ length: count + 1 }, (_, k) => round1(r.min + k * step));
-  // More than 16 increments: each level is the nearest one on the grid, and two neighbours never round to the same value.
+  // More than 20 increments: each level is the nearest one on the grid, and two neighbours never round to the same value.
   return Array.from({ length: RESISTANCE_LEVELS + 1 }, (_, k) => round1(r.min + Math.round((count * k) / RESISTANCE_LEVELS) * step));
 }
 

@@ -32,8 +32,8 @@ export type SessionState = {
 /** The fractions the player offers to recalibrate to. */
 export const SCALE_OPTIONS = [1, 0.95, 0.9, 0.85] as const;
 
-/** Resistance level the session starts from: 5 of 16 (it was 3 of 10 until the scale became finer, 19 November 2026). */
-export const START_LEVEL = 5;
+/** Resistance level the session starts from: 6 of 20 (3 of 10 until 19 November 2026, 5 of 16 until 2 December 2026). */
+export const START_LEVEL = 6;
 
 export function initialSession(level = START_LEVEL): SessionState {
   return { status: "ready", autoPaused: false, pos: 0, elapsed: 0, stepIndex: 0, offset: 0, mode: "erg", level, stillSecs: 0, scale: 1, scaleFrom: 0 };

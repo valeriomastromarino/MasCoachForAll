@@ -17,7 +17,7 @@ export type SprintConfig = {
   level: number;
   /**
    * The scale `level` is on (0 to this), saved with it: the level is ridden at the same place on the trainer's own scale
-   * (11 of 16 is 7 on a trainer with 10 steps), and a value saved on an older scale stays where it was.
+   * (14 of 20 is 7 on a trainer with 10 steps), and a value saved on an older scale stays where it was.
    */
   levels: number;
 };
@@ -25,7 +25,7 @@ export type SprintConfig = {
 /** The scale of the settings saved before 19 November 2026, which have no `levels`: 0 to 10. */
 const OLD_LEVELS = 10;
 
-export const DEFAULT_SPRINT: SprintConfig = { on: false, watts: 450, leadSecs: 3, maxStepSecs: 30, level: 11, levels: RESISTANCE_LEVELS };
+export const DEFAULT_SPRINT: SprintConfig = { on: false, watts: 450, leadSecs: 3, maxStepSecs: 30, level: 14, levels: RESISTANCE_LEVELS };
 export const SPRINT_WATTS = [400, 450, 500, 600] as const;
 export const SPRINT_LEADS = [2, 3, 5] as const;
 export const SPRINT_MAX_STEPS = [30, 60, 0] as const;

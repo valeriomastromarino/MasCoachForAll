@@ -60,23 +60,23 @@ describe("player engine", () => {
     engine.adjust(1);
     expect(engine.getView().target).toBe(base + 10);
     engine.setMode("resistance");
-    expect(engine.getView().levels).toHaveLength(17); // 0–16 without a trainer's own range
+    expect(engine.getView().levels).toHaveLength(21); // 0–20 without a trainer's own range
     engine.adjust(-1);
     expect(engine.getView().session.level).toBe(START_LEVEL - 1);
     for (let i = 0; i < 20; i++) engine.adjust(1);
-    expect(engine.getView().session.level).toBe(16);
+    expect(engine.getView().session.level).toBe(20);
   });
 
   it("keeps the resistance and the sprint at the same place when the trainer brings its own, shorter scale", () => {
     const engine = new PlayerEngine(demoWorkout(250, "2026-10-31"));
     engine.setMode("resistance");
-    expect(engine.getView().session.level).toBe(START_LEVEL); // 5 of 16
+    expect(engine.getView().session.level).toBe(START_LEVEL); // 6 of 20
     // The trainer connects with 10 steps of its own (0–10 by 1).
     const t = engine.trainer as unknown as { levels: number[]; status: string; changed: () => void };
     t.levels = Array.from({ length: 11 }, (_, k) => k);
     t.status = "connected";
     t.changed();
-    expect(engine.getView().session.level).toBe(3); // not 5 of 10, half the resistance
+    expect(engine.getView().session.level).toBe(3); // not 6 of 10, much harder than 6 of 20
     expect(engine.getView().levels).toHaveLength(11);
     const sent: unknown[] = [];
     engine.trainer.setTarget = (x) => void sent.push(x);

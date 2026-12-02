@@ -112,7 +112,7 @@ export class PlayerEngine {
   private dfa: DfaLive | null = null;
   /**
    * The top of the scale the session's resistance level is on. A trainer that brings its own scale (e.g. 10 steps
-   * instead of 16) moves the level to the same place on it, so the ride does not start at half the resistance.
+   * instead of 20) moves the level to the same place on it, so the ride does not start at half the resistance.
    */
   private levelsTop: number;
   private powerWindow: number[] = [];
@@ -243,7 +243,7 @@ export class PlayerEngine {
     return this.match.p.length >= 10 && sumP > 0 ? Math.min(1.15, Math.max(0.85, sumT / sumP)) : null;
   }
 
-  /** The trainer's levels arrived (on connection): the session's level goes to the same place on the new scale (5 of 16 → 3 of 10). */
+  /** The trainer's levels arrived (on connection): the session's level goes to the same place on the new scale (6 of 20 → 3 of 10). */
   private fitLevels() {
     const top = this.trainer.levels.length - 1;
     if (top === this.levelsTop || top < 1) return;

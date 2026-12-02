@@ -84,27 +84,29 @@ describe("sprint", () => {
     expect(readSprintConfig(JSON.stringify({ level: 40, levels: 16 })).level).toBe(16);
   });
 
-  it("rides a level saved on the old 0–10 scale at the same place on the 0–16 one", () => {
+  it("rides a level saved on the old 0–10 scale at the same place on the 0–20 one", () => {
     // Settings saved before 19 November 2026 have no scale: their level was one of 0–10.
     const old = readSprintConfig(JSON.stringify({ on: true, watts: 500, leadSecs: 3, maxStepSecs: 30, level: 7 }));
     expect(old).toMatchObject({ on: true, level: 7, levels: 10 });
-    expect(sprintLevelOn(old, 16)).toBe(11);
-    expect(sprintLevelOn(readSprintConfig(JSON.stringify({ level: 10 })), 16)).toBe(16);
-    expect(sprintLevelOn(readSprintConfig(JSON.stringify({ level: 0 })), 16)).toBe(0);
-    expect(sprintLevelOn(readSprintConfig(JSON.stringify({ level: 3 })), 16)).toBe(5);
+    expect(sprintLevelOn(old, 20)).toBe(14);
+    expect(sprintLevelOn(readSprintConfig(JSON.stringify({ level: 10 })), 20)).toBe(20);
+    expect(sprintLevelOn(readSprintConfig(JSON.stringify({ level: 0 })), 20)).toBe(0);
+    expect(sprintLevelOn(readSprintConfig(JSON.stringify({ level: 3 })), 20)).toBe(6);
     // Read again after being saved, the value does not move.
-    expect(sprintLevelOn(readSprintConfig(JSON.stringify(old)), 16)).toBe(11);
+    expect(sprintLevelOn(readSprintConfig(JSON.stringify(old)), 20)).toBe(14);
+    // A level saved on the 0–16 scale (19 November – 2 December 2026) stays at the same place: 11 of 16 → 14 of 20.
+    expect(sprintLevelOn(readSprintConfig(JSON.stringify({ level: 11, levels: 16 })), 20)).toBe(14);
     // A trainer with up to 20 steps of its own kept those before: a level above 10 without its scale is not the hardest one.
     expect(readSprintConfig(JSON.stringify({ level: 15 }))).toMatchObject({ level: DEFAULT_SPRINT.level, levels: DEFAULT_SPRINT.levels });
     expect(readSprintConfig(JSON.stringify({ level: 15, levels: 20 }))).toMatchObject({ level: 15, levels: 20 });
   });
 
   it("keeps the sprint at the same place on a trainer with its own, shorter scale", () => {
-    // The default (11 of 16) is not the top of a trainer with 10 steps, and a level saved there reads back the same.
+    // The default (14 of 20) is not the top of a trainer with 10 steps, and a level saved there reads back the same.
     expect(sprintLevelOn(DEFAULT_SPRINT, 10)).toBe(7);
     expect(sprintLevelOn({ ...DEFAULT_SPRINT, level: 7, levels: 10 }, 10)).toBe(7);
-    expect(sprintLevelOn({ ...DEFAULT_SPRINT, level: 7, levels: 10 }, 16)).toBe(11);
-    expect(sprintLevelOn({ ...DEFAULT_SPRINT, level: 16, levels: 16 }, 4)).toBe(4);
+    expect(sprintLevelOn({ ...DEFAULT_SPRINT, level: 7, levels: 10 }, 20)).toBe(14);
+    expect(sprintLevelOn({ ...DEFAULT_SPRINT, level: 20, levels: 20 }, 4)).toBe(4);
     expect(sprintLevelOn(DEFAULT_SPRINT, 0)).toBe(0);
   });
 });

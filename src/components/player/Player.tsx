@@ -80,7 +80,7 @@ function Metric({ icon, color, label, value, unit, sub, subColor, corner, right 
   );
 }
 
-/** The sprint's resistance level on this trainer's scale (the same place on it: 11 of 16 is 7 on a trainer with 10 steps). */
+/** The sprint's resistance level on this trainer's scale (the same place on it: 14 of 20 is 7 on a trainer with 10 steps). */
 const sprintLevel = (view: PlayerView) => sprintLevelOn(view.sprint.cfg, view.levels.length - 1);
 
 /**
@@ -544,7 +544,7 @@ function OptionRow<T extends number>({ label, options, value, text, onPick }: { 
 
 function SprintSheet({ view, engine, onClose }: { view: PlayerView; engine: PlayerEngine; onClose: () => void }) {
   const c = view.sprint.cfg;
-  // Levels 1 to 16 (the trainer's own steps when it has fewer); 0, the lowest resistance, is no sprint and stays on − only.
+  // Levels 1 to 20 (the trainer's own steps when it has fewer); 0, the lowest resistance, is no sprint and stays on − only.
   const top = Math.max(1, view.levels.length - 1);
   const current = sprintLevel(view);
   return (
