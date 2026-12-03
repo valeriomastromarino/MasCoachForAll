@@ -461,7 +461,7 @@ function SprintAlert({ view }: { view: PlayerView }) {
         <span className="num min-w-[2ch] text-center text-5xl font-semibold leading-none">{sp.secs}</span>
         <div>
           <div className="text-base font-semibold">SPRINT tra {sp.secs} s</div>
-          <div className="text-xs">Passo alla resistenza {sprintLevel(view)}. ERG spento.</div>
+          <div className="text-xs">Al via passo alla resistenza {sprintLevel(view)}.</div>
         </div>
       </div>
     );

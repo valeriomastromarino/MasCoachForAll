@@ -1,5 +1,6 @@
 // Automatic sprints: a step planned at a very high power (more than ERG can follow) is ridden in resistance mode.
-// A few seconds before it starts the trainer switches to resistance and the screen warns; when the step ends ERG comes back.
+// A few seconds before it starts the screen counts down (ERG still holds the step in progress); when the step starts the
+// trainer switches to resistance, and when it ends ERG comes back.
 // Off by default; the settings are kept on the device.
 import { RESISTANCE_LEVELS } from "../ble/protocol";
 import { type SessionState, stepRemaining } from "./session";

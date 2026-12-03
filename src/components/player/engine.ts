@@ -428,7 +428,7 @@ export class PlayerEngine {
         this.lastStep = next.stepIndex;
         this.distance += (r.speed ?? 0) / 3.6;
         // In resistance mode (also a sprint ridden in resistance) there is no ERG target to record.
-        const ergNow = next.mode === "erg" && sp.phase === "off" && !steps[next.stepIndex]?.free;
+        const ergNow = next.mode === "erg" && sp.phase !== "go" && !steps[next.stepIndex]?.free;
         rec.samples.push({ t: at, power: r.power, hr: r.hr, cadence: r.cadence, speed: r.speed, distance: this.distance, target: ergNow ? ergTarget(next, steps) : null, dfa: this.dfa?.alpha1 ?? null });
         this.addTrace(next.pos, r.power ?? 0);
       }
@@ -494,8 +494,9 @@ export class PlayerEngine {
     const s = this.session;
     const lv = this.trainer.levels;
     const top = lv.length - 1;
-    // A sprint (warning included) is ridden in resistance mode, at the level used last (the same place on this trainer's scale).
-    if (sprintPhase(s, this.workout.steps, this.sprintCfg).phase !== "off") this.trainer.setTarget({ mode: "resistance", level: lv[sprintLevelOn(this.sprintCfg, top)] ?? 0 });
+    // A sprint is ridden in resistance mode, at the level used last (the same place on this trainer's scale). The warning
+    // before it is only a countdown: ERG holds the step in progress until the sprint starts (asked by the athlete, 3 Dec 2026).
+    if (sprintPhase(s, this.workout.steps, this.sprintCfg).phase === "go") this.trainer.setTarget({ mode: "resistance", level: lv[sprintLevelOn(this.sprintCfg, top)] ?? 0 });
     // Guided tests: the all-out parts are ridden in resistance, at the level the athlete picks with − / +.
     else if (this.workout.steps[s.stepIndex]?.free) this.trainer.setTarget({ mode: "resistance", level: lv[Math.min(top, s.level)] ?? 0 });
     else if (s.mode === "erg") this.trainer.setTarget({ mode: "erg", watts: Math.round(ergTarget(s, this.workout.steps) * (this.matchFactor() ?? 1) * this.softFactor()) });

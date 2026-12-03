@@ -87,6 +87,33 @@ describe("player engine", () => {
     expect(engine.getView().sprint.cfg).toMatchObject({ level: 7, levels: 10 });
   });
 
+  it("keeps ERG through the sprint warning and switches to resistance only when the sprint starts", () => {
+    const step = (index: number, start: number, secs: number, w: number) =>
+      ({ index, start, secs, from: w, to: w, ramp: false, cadence: null, label: null, zone: w > 400 ? 7 : 2 });
+    const workout: PlayerWorkout = {
+      id: "sprint-test", name: "Sprint", date: "2026-12-03", ftp: 250, description: null, totalSecs: 100,
+      steps: [step(0, 0, 30, 200), step(1, 30, 10, 600), step(2, 40, 60, 200)],
+    };
+    const engine = new PlayerEngine(workout);
+    const t = engine.trainer as unknown as { status: string };
+    t.status = "connected";
+    const sent: { mode: string }[] = [];
+    engine.trainer.setTarget = (x) => void sent.push(x as { mode: string });
+    engine.setSprint({ on: true, watts: 450, leadSecs: 5, maxStepSecs: 30 });
+    ride(engine, 27, 200, 90); // inside the 5-second warning
+    expect(engine.getView().sprint.phase).toBe("warn");
+    expect(sent.at(-1)?.mode).toBe("erg");
+    ride(engine, 4, 200, 90); // the sprint step has started
+    expect(engine.getView().sprint.phase).toBe("go");
+    expect(sent.at(-1)?.mode).toBe("resistance");
+    ride(engine, 12, 200, 90); // after the sprint ERG comes back
+    expect(sent.at(-1)?.mode).toBe("erg");
+    // The seconds of the warning keep their ERG target in the file; the sprint has none.
+    const samples = engine.recording()!.samples;
+    expect(samples[27].target).toBe(200);
+    expect(samples[32].target).toBeNull();
+  });
+
   it("finishes: keeps the session when the upload fails", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "offline" }), { status: 502 })));
     const engine = new PlayerEngine(demoWorkout(250, "2026-10-31"));
