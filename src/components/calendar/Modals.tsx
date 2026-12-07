@@ -1,10 +1,11 @@
 "use client";
 
-import { IconCalendarEvent, IconMap, IconPlus, IconTable, IconTrash } from "@tabler/icons-react";
+import { IconBarbell, IconCalendarEvent, IconMap, IconPlus, IconTable, IconTrash } from "@tabler/icons-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { setCoachPrefill } from "@/lib/coach/chat/prefill";
 import { isTestName } from "@/lib/activities";
+import { todayIso } from "@/lib/dates";
 import type { CalendarActivity, CalendarWorkout } from "@/lib/calendar";
 import { openCoach } from "../nav/openCoach";
 import { forgetRide, prefetchRide } from "../data/rides";
@@ -70,6 +71,11 @@ export function WorkoutModal({ w, onClose, onChanged, onMoved, onDeleted }: { w:
 
       <div className="mt-5 flex flex-wrap items-center gap-2">
         {w.blocks.length > 0 && moveTo === null && <PedalaLink id={w.id} />}
+        {(w.type === "WeightTraining" || w.type === "Pilates") && w.date === todayIso() && moveTo === null && (
+          <Link href="/palestra" className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-medium" style={{ background: "var(--accent-bg)", color: "var(--accent-ink)" }}>
+            <IconBarbell size={16} aria-hidden /> Inizia in palestra
+          </Link>
+        )}
         {moveTo === null ? (
           <button className="card flex items-center gap-1.5 px-3 py-1.5 text-xs" onClick={() => setMoveTo(w.date)} disabled={busy}>
             <IconCalendarEvent size={15} /> Sposta

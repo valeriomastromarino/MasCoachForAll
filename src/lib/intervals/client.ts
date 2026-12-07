@@ -189,6 +189,24 @@ export async function createEvent(event: Omit<IcuEvent, "id">): Promise<IcuEvent
   return icu<IcuEvent>(`/athlete/${athleteId()}/events`, {}, { method: "POST", body: event });
 }
 
+/** An activity without a file (a gym session, 7 December 2026): Intervals.icu builds it from the fields. */
+export type ManualActivity = {
+  type: string;
+  name: string;
+  start_date_local: string;
+  moving_time: number;
+  elapsed_time: number;
+  description: string;
+  external_id: string;
+  icu_rpe?: number;
+  paired_event_id?: number;
+  kg_lifted?: number;
+};
+
+export async function createManualActivity(a: ManualActivity): Promise<{ id?: string | number } | null> {
+  return icu<{ id?: string | number } | null>(`/athlete/${athleteId()}/activities/manual`, {}, { method: "POST", body: a });
+}
+
 export async function fetchEvent(eventId: string): Promise<IcuEvent> {
   return icu<IcuEvent>(`/athlete/${athleteId()}/events/${encodeURIComponent(eventId)}`);
 }

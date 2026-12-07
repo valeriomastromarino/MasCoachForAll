@@ -13,6 +13,8 @@ import FormaPage from "@/app/forma/page";
 import SettingsPage from "@/app/impostazioni/page";
 import StagionePage from "@/app/stagione/page";
 import OggiPage from "@/app/page";
+import PalestraPage from "@/app/palestra/page";
+import GymPlayerPage from "@/app/palestra/[id]/page";
 import PotenzaPage from "@/app/potenza/page";
 import RecuperoPage from "@/app/recupero/page";
 import PlayerPage from "@/app/rulli/[id]/page";
@@ -39,11 +41,13 @@ const PAGES: Record<string, () => React.ReactNode> = {
   "/calendario": CalendarioPage,
   "/coach": CoachPage,
   "/rulli": RulliPage,
+  "/palestra": PalestraPage,
 };
 
 function Page({ path }: { path: string }) {
   if (path.startsWith("/attivita/")) return <ActivityPage />;
   if (path.startsWith("/rulli/")) return <PlayerPage />;
+  if (path.startsWith("/palestra/")) return <GymPlayerPage />;
   if (path.startsWith("/analisi")) return <AnalisiPage />;
   if (path === "/impostazioni")
     return (

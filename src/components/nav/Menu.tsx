@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { IconCalendarStats, IconChartLine, IconChevronRight, IconMenu2, IconSettings, IconStopwatch, IconX } from "@tabler/icons-react";
+import { IconBarbell, IconCalendarStats, IconChartLine, IconChevronRight, IconMenu2, IconSettings, IconStopwatch, IconX } from "@tabler/icons-react";
 import { guardBack } from "@/lib/native";
 import { IconTrainer } from "../brand/TrainerIcon";
 import { Logo } from "../brand/Logo";
@@ -13,6 +13,7 @@ import { Logo } from "../brand/Logo";
 const ITEMS = [
   { href: "/analisi", label: "Analisi", sub: "Forma, potenza, cuore e recupero", Icon: IconChartLine },
   { href: "/stagione", label: "Stagione", sub: "Il piano fino al picco, anche in Piano", Icon: IconCalendarStats },
+  { href: "/palestra", label: "Palestra", sub: "Esercizi guidati con il video", Icon: IconBarbell },
   { href: "/test", label: "Test", sub: "Rampa, 20′, potenza critica", Icon: IconStopwatch },
   { href: "/rulli/prova", label: "Prova del rullo", sub: "14′ per controllare ERG e sensori", Icon: IconTrainer },
   { href: "/impostazioni", label: "Impostazioni", sub: "Aspetto, dati, Strava", Icon: IconSettings },

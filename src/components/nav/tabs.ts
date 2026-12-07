@@ -25,6 +25,7 @@ const LABELS: [string, string][] = [
   ["/stagione", "Piano"],
   ["/coach", "Coach"],
   ["/rulli", "Pedala"],
+  ["/palestra", "Palestra"],
   ["/altro", "Altro"],
   ["/analisi", "Analisi"],
   ["/attivita", "Uscite"],
@@ -37,8 +38,8 @@ export function pageLabel(path: string): string {
   return LABELS.find(([p]) => path === p || path.startsWith(p + "/"))?.[1] ?? "";
 }
 
-/** The trainer player: it takes the whole screen with its own header. */
-export const isDetailPath = (path: string): boolean => /^\/rulli\/[^/]+/.test(path);
+/** The trainer player and the gym player: they take the whole screen with their own header. */
+export const isDetailPath = (path: string): boolean => /^\/(rulli|palestra)\/[^/]+/.test(path);
 
 /** A ride opened from Uscite or from Oggi: the top bar's «Indietro» leaves it (before it had a small «← Uscite» of its own). */
 export const isRidePath = (path: string): boolean => /^\/attivita\/[^/]+/.test(path);
