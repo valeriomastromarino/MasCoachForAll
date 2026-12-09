@@ -5,9 +5,9 @@ export function usePathname(): string {
   return usePath();
 }
 
-/** Dynamic routes of the app: /attivita/[id], /rulli/[id] and /palestra/[id]. */
+/** Dynamic routes of the app: /attivita/[id] and /rulli/[id]. */
 export function useParams<T extends Record<string, string>>(): T {
-  const m = usePath().match(/^\/(?:attivita|rulli|palestra)\/([^/]+)$/);
+  const m = usePath().match(/^\/(?:attivita|rulli)\/([^/]+)$/);
   return (m ? { id: m[1] } : {}) as unknown as T;
 }
 

@@ -11,7 +11,6 @@ import { cached } from "../intervals/cache";
 import {
   type ActivityPatch,
   createEvent,
-  createManualActivity,
   deleteEvent,
   fetchActivities,
   fetchAthlete,
@@ -565,50 +564,6 @@ async function trainerUpload(body: { fit?: string; name?: string; externalId?: s
   return ok({ id });
 }
 
-/**
- * A gym session done with the gym player (7 December 2026): a manual activity on Intervals.icu with the sets in the text,
- * the effort felt (RPE) and, if it was started from the «Pesi» or Pilates event of the day, paired with it.
- */
-async function gymSave(body: {
-  type?: unknown;
-  name?: unknown;
-  start?: unknown;
-  secs?: unknown;
-  description?: unknown;
-  rpe?: unknown;
-  eventId?: unknown;
-  externalId?: unknown;
-  kg?: unknown;
-} | null): Promise<ApiResult> {
-  if (!intervalsConfigured()) return fail(400, "Con i dati demo la seduta non si salva su Intervals.icu");
-  const type = body?.type === "Pilates" ? "Pilates" : "WeightTraining";
-  const name = typeof body?.name === "string" ? body.name.trim().slice(0, 120) : "";
-  const description = typeof body?.description === "string" ? body.description.trim() : "";
-  const start = typeof body?.start === "string" ? body.start : "";
-  const secs = typeof body?.secs === "number" ? Math.round(body.secs) : NaN;
-  const externalId = typeof body?.externalId === "string" ? body.externalId : "";
-  if (!name || description.length > 4000 || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(start) || !(secs >= 60 && secs <= 6 * 3600) || !/^mascoach-gym-[\w-]{1,60}$/.test(externalId)) {
-    return fail(400, "Richiesta non valida");
-  }
-  const rpe = typeof body?.rpe === "number" && Number.isInteger(body.rpe) && body.rpe >= 1 && body.rpe <= 10 ? body.rpe : undefined;
-  const eventId = typeof body?.eventId === "string" && /^\d+$/.test(body.eventId) ? Number(body.eventId) : undefined;
-  const kg = typeof body?.kg === "number" && body.kg > 0 && body.kg < 100_000 ? Math.round(body.kg) : undefined;
-  const created = await createManualActivity({
-    type,
-    name,
-    start_date_local: start,
-    moving_time: secs,
-    elapsed_time: secs,
-    description,
-    external_id: externalId,
-    ...(rpe ? { icu_rpe: rpe } : {}),
-    ...(eventId ? { paired_event_id: eventId } : {}),
-    ...(kg ? { kg_lifted: kg } : {}),
-  });
-  dashboardCache = null;
-  return ok({ id: String(created?.id ?? "") });
-}
-
 // ── Dispatch ────────────────────────────────────────────────────────────────────────────────────────
 
 /** Forget everything remembered (used when the Intervals.icu key changes). */
@@ -645,7 +600,6 @@ export async function handleApi(method: string, path: string, body: unknown = nu
     }
     if (method === "GET" && p.startsWith("/api/rulli/workout/")) return await trainerWorkout(seg(/^\/api\/rulli\/workout\/([^/]+)$/));
     if (method === "POST" && p === "/api/rulli/upload") return await trainerUpload(body as Parameters<typeof trainerUpload>[0]);
-    if (method === "POST" && p === "/api/gym/save") return await gymSave(body as Parameters<typeof gymSave>[0]);
     if (p === "/api/calendar/events" && method === "POST") return await addWorkout(body as Parameters<typeof addWorkout>[0]);
     if (p.startsWith("/api/calendar/events/")) {
       const id = seg(/^\/api\/calendar\/events\/([^/]+)$/);

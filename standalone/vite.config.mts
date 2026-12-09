@@ -12,8 +12,6 @@ const src = path.resolve(here, "../src");
 export default defineConfig({
   root: here,
   base: "./",
-  // public/ goes next to index.html: the Android app serves the gym videos (public/gym) from there.
-  publicDir: path.resolve(here, "../public"),
   plugins: [react(), tailwindcss(), viteSingleFile()],
   resolve: {
     alias: [
