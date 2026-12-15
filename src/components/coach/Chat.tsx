@@ -11,7 +11,8 @@ import { type StartTone, startPage } from "@/lib/coach/chat/starters";
 import { normalize } from "@/lib/coach/chat/text";
 import { useCompact } from "@/lib/compact";
 import { coachAiOn } from "@/lib/coach/server";
-import { isApp } from "@/lib/native";
+import { claudeAddress, loadClaudeProject } from "@/lib/coach/askClaude";
+import { isApp, openExternal } from "@/lib/native";
 import { type ChatMessage, clearChat, loadChat, saveChat, saveOverrides } from "@/lib/coach/chat/store";
 import type { DashboardData } from "@/lib/dashboard";
 import { assessPhenotype } from "@/lib/profile/phenotype";
@@ -87,6 +88,13 @@ export function CoachChat({ data }: { data: DashboardData }) {
   const [aiActions, setAiActions] = useState<Action[]>([]);
   /** The written coach is not reachable here (single-file app, no key): the chat uses its rules. */
   const [aiOff, setAiOff] = useState(false);
+  const [claudeNote, setClaudeNote] = useState<string | null>(null);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showClaudeNote = (text: string) => {
+    setClaudeNote(text);
+    if (noteTimer.current) clearTimeout(noteTimer.current);
+    noteTimer.current = setTimeout(() => setClaudeNote(null), 6000);
+  };
   /** The written coach turned on in Impostazioni (read after the first paint: the server page doesn't know it). */
   const aiOn = useSyncExternalStore(noSubscribe, coachAiOn, () => false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -267,6 +275,23 @@ export function CoachChat({ data }: { data: DashboardData }) {
           <p className="mt-0.5 text-xs text-muted">{aiOn && !aiOff ?"Scrivi come vuoi: il coach scritto (Claude Haiku, acceso in Impostazioni) legge i tuoi dati." : `Scrivi come vuoi: risponde il motore dell'app con i tuoi dati, gratis${isApp() ? " e anche senza rete" : ""}. Capisce i refusi, le domande di seguito e le nozioni da coach.`} Scrive su Intervals solo dopo il tuo «sì».</p>
         </div>
         )}
+        <div className="flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            // Without the API: Claude with the subscription reads the data through the MasCoach connector. The question opens
+            // already written in a new chat, or goes to the clipboard when the Claude Project opens (its address can't carry it).
+            const q = draft.trim() || [...messages].reverse().find((m) => m.role === "user")?.text || "";
+            const project = loadClaudeProject();
+            if (q) void navigator.clipboard?.writeText(q).catch(() => undefined);
+            showClaudeNote(project ? (q ? "Domanda copiata: incollala nel Progetto MasCoach." : "Apro il Progetto MasCoach in Claude.") : q ? "Apro Claude con la domanda già scritta (è anche copiata)." : "Apro una chat nuova in Claude.");
+            openExternal(claudeAddress(q, project)).catch(() => showClaudeNote("Non riesco ad aprire Claude: è installata l'app o un browser?"));
+          }}
+          className={compact ? "card inline-flex h-11 shrink-0 items-center rounded-full px-4 text-sm font-medium leading-none" : "shrink-0 rounded-full px-3 py-1 text-xs"}
+          style={compact ? undefined : { border: "1px solid var(--border)" }}
+        >
+          Chiedi a Claude
+        </button>
         {(!compact || messages.length > 0) && (
         <button
           type="button"
@@ -281,7 +306,9 @@ export function CoachChat({ data }: { data: DashboardData }) {
           {compact ? "Nuova" : "Nuova conversazione"}
         </button>
         )}
+        </div>
       </div>
+      <p role="status" className={claudeNote ? "mt-2 text-xs text-muted" : "sr-only"}>{claudeNote ?? ""}</p>
 
       <div ref={scroller} className={compact ? "mt-3 min-h-0 flex-1 space-y-2.5 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : "mt-3 max-h-[62vh] min-h-[220px] space-y-3 overflow-y-auto pr-1"} role="log" aria-live="polite">
         {!ctx && <p className="text-sm text-muted">Preparo i dati…</p>}

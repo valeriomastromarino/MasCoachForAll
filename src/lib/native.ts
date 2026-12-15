@@ -11,6 +11,7 @@ interface MasCoachNativePlugin {
   widgetSetup(o: { url: string; password: string }): Promise<void>;
   widgetPush(o: { json: string }): Promise<void>;
   takeRoute(): Promise<{ route: string | null }>;
+  openUrl(o: { url: string }): Promise<void>;
 }
 
 const Native = registerPlugin<MasCoachNativePlugin>("MasCoachNative");
@@ -88,4 +89,11 @@ export function handleBack(canGoBack: boolean, exit: () => void): void {
   if (guard?.()) return;
   if (canGoBack) window.history.back();
   else exit();
+}
+
+/** Opens an https address outside the app: on the phone Android picks the app that owns it (claude.ai → the Claude app) or the browser; elsewhere a new tab. */
+export function openExternal(url: string): Promise<void> {
+  if (isApp()) return Native.openUrl({ url });
+  window.open(url, "_blank", "noopener");
+  return Promise.resolve();
 }

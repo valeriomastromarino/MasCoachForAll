@@ -34,6 +34,25 @@ import java.io.OutputStream;
 @CapacitorPlugin(name = "MasCoachNative")
 public class MasCoachNative extends Plugin {
 
+    /** Opens an address outside the app: Android hands it to the app that owns it (claude.ai → the Claude app) or to the browser. */
+    @PluginMethod
+    public void openUrl(PluginCall call) {
+        final String url = call.getString("url", "");
+        if (url == null || !url.startsWith("https://")) {
+            call.reject("Indirizzo non valido");
+            return;
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getActivity().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Nessuna app apre questo indirizzo", e);
+        }
+    }
+
     /** Screen always on while the trainer player is open. */
     @PluginMethod
     public void keepAwake(PluginCall call) {
