@@ -3,7 +3,7 @@
 // «cancella il weekend», «accorcia quella di domani a 45 minuti», «allunga la lunga a 4 ore», «la soglia falla con 3
 // ripetute», «domani fallo sui rulli». The session is the one named (kind, day, name, or the one the conversation is
 // about); when more than one fits, the chat asks with buttons. Every write waits for the «sì», as before.
-import { type CalendarWorkout, isBikeSession, type LibraryWorkout, onTrainer } from "@/lib/calendar";
+import { type CalendarWorkout, engineOnly, isBikeSession, type LibraryWorkout, onTrainer } from "@/lib/calendar";
 import { addDays } from "@/lib/dates";
 import { durLabel } from "@/lib/training/build/compose";
 import { parseIntervalsText, sectionsFromBlocks, toIntervalsText } from "@/lib/training/build/intervalsText";
@@ -274,7 +274,7 @@ function update(ctx: ChatContext, state: ChatState, w: CalendarWorkout, sections
 export function formato(ctx: ChatContext, state: ChatState, w: CalendarWorkout, key: string): ChatResult | null {
   const c = classifyWorkout({ id: -1, name: w.name, type: w.type, secs: w.secs, tss: w.tss, description: w.description, blocks: w.blocks, indoor: w.indoor });
   const indoor = onTrainer(w);
-  const v = variantsFor({ current: { cls: c.cls, name: w.name, mins: w.secs ? w.secs / 60 : c.mins }, indoor, ftp: ftpFor(ctx, indoor), pool: ctx.library.map(classifyWorkout) }).find((x) => x.key === key);
+  const v = variantsFor({ current: { cls: c.cls, name: w.name, mins: w.secs ? w.secs / 60 : c.mins }, indoor, ftp: ftpFor(ctx, indoor), pool: ctx.library.map(classifyWorkout), libraryOnly: engineOnly(ctx.library) }).find((x) => x.key === key);
   if (!v) return null;
   const sections = v.lib ? (parseIntervalsText(v.lib.w.description, ftpFor(ctx, indoor)) ?? sectionsFromBlocks(v.lib.w.blocks)) : v.sections;
   return update(ctx, state, w, sections, indoor, `Ecco ${dayOf(ctx, w.date)} con il ${v.label} al posto di «${w.name}»: ${v.lib ? `dalla tua libreria, ${v.work}` : v.work}.`, [`${v.why[0].toUpperCase()}${v.why.slice(1)}.`], v.lib ? v.lib.w.name : v.name);

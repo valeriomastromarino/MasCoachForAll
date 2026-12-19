@@ -5,6 +5,7 @@
 // its workout. Changes stay on the device (and in the copy on Intervals.icu) until "Programma su Intervals".
 import { IconAlertTriangle, IconCalendarEvent, IconCheck, IconChevronLeft, IconChevronRight, IconFlag, IconLock, IconMoon, IconPlus } from "@tabler/icons-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { engineOnly } from "@/lib/calendar";
 import type { DashboardData } from "@/lib/dashboard";
 import { addDays, weekStart } from "@/lib/dates";
 import { loadProfile, PROFILE_EVENT, profileSnapshot } from "@/lib/profile/profile";
@@ -586,7 +587,7 @@ function DaySheet(props: {
   // Other versions of the same session: same type, about the same time (also for a workout already on Intervals).
   const variants =
     ride && d.c && d.mins && d.date >= today
-      ? variantsFor({ current: { cls: d.c.cls, name: d.name ?? "", mins: d.mins, id: d.workout?.id ?? null }, indoor: !!d.indoor, ftp: d.indoor ? (props.indoorFtp ?? props.ftp) : props.ftp, pool })
+      ? variantsFor({ current: { cls: d.c.cls, name: d.name ?? "", mins: d.mins, id: d.workout?.id ?? null }, indoor: !!d.indoor, ftp: d.indoor ? (props.indoorFtp ?? props.ftp) : props.ftp, pool, libraryOnly: engineOnly(library) })
       : [];
   const picked = variants.find((v) => v.key === sheet.variant) ?? null;
   const chip = "flex flex-col items-center gap-0.5 rounded-xl py-1.5";

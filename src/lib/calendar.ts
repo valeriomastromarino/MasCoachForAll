@@ -182,8 +182,25 @@ export function buildCalendar(
 
 // ── Workout library ─────────────────────────────────────────────────────────────────────────────────
 
-export type LibraryWorkout = Omit<CalendarWorkout, "date" | "id" | "coach"> & { id: number };
+export type LibraryWorkout = Omit<CalendarWorkout, "date" | "id" | "coach"> & { id: number; folder?: string };
 export type LibraryFolder = { id: number | null; name: string; workouts: LibraryWorkout[] };
+
+/**
+ * The library folder the engine takes its sessions from when it exists and is not empty
+ * (Road Cycling Academy plans, 19 December 2026: "le sedute vanno prese solo da qui").
+ * Without it (ForAll, other athletes) every folder is used, as before.
+ */
+export const ENGINE_FOLDER = "Piani RCA MasCoach";
+
+export function engineFolders(folders: LibraryFolder[]): LibraryFolder[] {
+  const only = folders.find((f) => f.name === ENGINE_FOLDER && f.workouts.length > 0);
+  return only ? [only] : folders;
+}
+
+/** True when the library the app received is the engine folder only. */
+export function engineOnly(library: { folder?: string }[]): boolean {
+  return library.length > 0 && library.every((w) => w.folder === ENGINE_FOLDER);
+}
 
 export function buildLibrary(workouts: IcuLibraryWorkout[], folders: IcuFolder[], ftp: number | null): LibraryFolder[] {
   const names = new Map(folders.map((f) => [f.id, f.name ?? "Cartella"]));
@@ -207,7 +224,9 @@ export function buildLibrary(workouts: IcuLibraryWorkout[], folders: IcuFolder[]
     .map(([id, list]) => ({
       id,
       name: id === null ? "Senza cartella" : names.get(id)!,
-      workouts: list.sort((a, b) => a.name.localeCompare(b.name, "it")),
+      workouts: list
+        .sort((a, b) => a.name.localeCompare(b.name, "it"))
+        .map((w) => ({ ...w, folder: id === null ? "Senza cartella" : names.get(id)! })),
     }))
     .sort((a, b) => b.workouts.length - a.workouts.length);
 }

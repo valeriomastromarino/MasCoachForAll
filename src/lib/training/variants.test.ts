@@ -49,4 +49,17 @@ describe("variantsFor", () => {
       }
     }
   });
+
+  it("with the library only, never builds a session: the library ones of the same type and time (19 December 2026)", () => {
+    const pool = [
+      c,
+      classifyWorkout(lib(11, "VO2 Max Intervals · 1h", vo2Blocks())),
+      classifyWorkout(lib(12, "Short VO2 · 1h · 120-125% 100rpm", vo2Blocks())),
+      classifyWorkout(lib(13, "Much longer VO2 · 3h", [...vo2Blocks(), { secs: 7200, zone: 2, pct: 0.65 }])),
+    ];
+    const vs = variantsFor({ current: { cls: c.cls, name: current.name, mins: c.mins, id: 1 }, indoor: false, ftp: 250, pool, libraryOnly: true });
+    expect(vs.every((v) => v.lib)).toBe(true);
+    expect(vs.map((v) => v.lib!.w.id).sort()).toEqual([11, 12]);
+    expect(vs.map((v) => v.label).sort()).toEqual(["Short VO2 · 120-125% 100rpm", "VO2 Max Intervals"]);
+  });
 });

@@ -507,7 +507,8 @@ export function libraryView(lib: LibraryData, args: Args) {
 }
 
 async function libreria(args: Args) {
-  return libraryView(await api<LibraryData>("/api/library"), args);
+  // The engine folder only (Road Cycling Academy plans) unless the coach asks for a folder by name.
+  return libraryView(await api<LibraryData>(str(args, "cartella") ? "/api/library?tutte=1" : "/api/library"), args);
 }
 
 /** The season as the app computes it: settings, weeks, fixed days and the next seven days (see seasonTool.ts). */

@@ -1,7 +1,7 @@
 // Everything behind /api/*, independent of where it runs: the Next.js routes call it on the server,
 // the single-file build calls it straight from the browser (Intervals.icu allows cross-origin requests).
 import { type ActivityRow, RIDE_TYPES, toActivityRow } from "../activities";
-import { buildCalendar, buildLibrary, type CalendarData, eventFromLibrary, type LibraryFolder } from "../calendar";
+import { buildCalendar, buildLibrary, type CalendarData, engineFolders, eventFromLibrary, type LibraryFolder } from "../calendar";
 import { buildDashboard, type DashboardData } from "../dashboard";
 import { buildWidget } from "../widget";
 import { addDays, todayIso } from "../dates";
@@ -447,7 +447,10 @@ async function library(q: URLSearchParams): Promise<ApiResult> {
   const asked = Number(q.get("ftp")) || null;
   const [{ workouts, folders }, athlete] = await Promise.all([fetchLibrary(), asked ? Promise.resolve(null) : fetchAthlete().catch(() => null)]);
   const ftp = asked ?? outdoorFtp(athlete);
-  return ok({ folders: buildLibrary(workouts, folders, ftp) } satisfies LibraryData);
+  const all = buildLibrary(workouts, folders, ftp);
+  // When the engine folder exists (Road Cycling Academy plans) the engine, chat, widget and connector see only it;
+  // `tutte=1` gives every folder.
+  return ok({ folders: q.get("tutte") === "1" ? all : engineFolders(all) } satisfies LibraryData);
 }
 
 // ── Durability ──────────────────────────────────────────────────────────────────────────────────────

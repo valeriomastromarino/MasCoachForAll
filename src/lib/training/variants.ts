@@ -150,11 +150,20 @@ export type VariantInput = {
   ftp: number | null;
   /** The athlete's library, already classified and filtered as the day sheet does. */
   pool: Classified[];
+  /**
+   * Only sessions of the library, never built ones (19 December 2026: with the Road Cycling Academy folder the engine
+   * takes every session from there). The other library sessions of the same type and about the same time are offered too.
+   */
+  libraryOnly?: boolean;
 };
+
+/** Library sessions of the same type offered besides the named formats, when only the library may be used. */
+const MAX_LIBRARY_ONLY = 6;
 
 /** The other versions of the session, the library ones first; never the format it already is. */
 export function variantsFor(input: VariantInput): Variant[] {
   const { current, indoor, pool } = input;
+  if (input.libraryOnly) return libraryVersions(input);
   const formats = FORMATS[current.cls] ?? WHOLE[current.cls] ?? [];
   const secs = Math.round(current.mins * 60);
   const f = input.ftp ?? 250;
@@ -184,6 +193,36 @@ export function variantsFor(input: VariantInput): Variant[] {
     // Kept only if it is still the same type: the week's count of quality sessions must not change.
     if (classifyWorkout(as).cls !== current.cls) continue;
     out.push({ key: fm.key, label: fm.label, why: fm.why, work: fm.say(w), name, sections, mins, tss: as.tss ?? estimateTss(sections), blocks: as.blocks });
+  }
+  return out;
+}
+
+/**
+ * Library-only versions: first the named formats the library has (so «il 30/30 invece del 5x4» still works in the chat),
+ * then the other library sessions of the same type within ±20% of the time, closest first. Nothing is built.
+ */
+function libraryVersions(input: VariantInput): Variant[] {
+  const { current, pool } = input;
+  const near = (c: Classified) => Math.abs(c.mins - current.mins) <= Math.max(10, current.mins * 0.2);
+  const byCloseness = (a: Classified, b: Classified) => Math.abs(a.mins - current.mins) - Math.abs(b.mins - current.mins);
+  const sameType = pool.filter((c) => c.cls === current.cls && c.w.id !== current.id && c.w.name !== current.name && near(c)).sort(byCloseness);
+  const out: Variant[] = [];
+  const used = new Set<number>();
+  const asVariant = (key: string, label: string, why: string, c: Classified): Variant => {
+    used.add(c.w.id);
+    return { key, label, why, work: `«${c.w.name}»`, name: c.w.name, sections: [], mins: Math.round(c.mins), tss: Math.round(c.tss), blocks: c.w.blocks, lib: c };
+  };
+  for (const fm of FORMATS[current.cls] ?? WHOLE[current.cls] ?? []) {
+    if (fm.match.test(current.name)) continue;
+    const lib = sameType.find((c) => fm.match.test(c.w.name) && !used.has(c.w.id));
+    if (lib) out.push(asVariant(fm.key, fm.label, fm.why, lib));
+  }
+  for (const c of sameType) {
+    if (out.length >= MAX_LIBRARY_ONLY) break;
+    if (used.has(c.w.id)) continue;
+    // "Tempo With Spikes · 1h12'": the name without the time, which the line below already shows.
+    const label = c.w.name.split(" · ").filter((part, i) => i === 0 || !/^(\d+h)?(\d+')?$/.test(part.replace(/\s*\([A-Z]\)$/, ""))).join(" · ");
+    out.push(asVariant(`lib-${c.w.id}`, label, "stesso tipo, dalla tua libreria", c));
   }
   return out;
 }

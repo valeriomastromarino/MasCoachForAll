@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCalendar, buildLibrary, calendarEvents, eventFromLibrary, isBikeSession } from "./calendar";
+import { buildCalendar, buildLibrary, calendarEvents, ENGINE_FOLDER, engineFolders, engineOnly, eventFromLibrary, isBikeSession } from "./calendar";
 import { workoutBlocks, zoneOfFraction } from "./workout";
 
 describe("workoutBlocks", () => {
@@ -131,6 +131,24 @@ describe("library", () => {
     // An outdoor ride keeps what the library says.
     expect(eventFromLibrary({ id: 3, name: "Long Endurance 2h" }, "2026-11-22").indoor).toBeNull();
     expect(eventFromLibrary({ id: 4, name: "Z2", indoor: true }, "2026-11-22").indoor).toBe(true);
+  });
+
+  it("gives the engine only the Road Cycling Academy folder when it has sessions (19 December 2026)", () => {
+    const workouts = [
+      { id: 1, name: "VO2 5x4", folder_id: 1 },
+      { id: 2, name: "Tempo With Spikes · 1h12'", folder_id: 2 },
+      { id: 3, name: "Threshold · 1h", folder_id: 2 },
+    ];
+    const all = buildLibrary(workouts, [{ id: 1, name: "MasCoach Coach" }, { id: 2, name: ENGINE_FOLDER }], null);
+    expect(all.flatMap((f) => f.workouts.map((w) => w.folder))).toEqual([ENGINE_FOLDER, ENGINE_FOLDER, "MasCoach Coach"]);
+    const engine = engineFolders(all);
+    expect(engine.map((f) => f.name)).toEqual([ENGINE_FOLDER]);
+    expect(engineOnly(engine.flatMap((f) => f.workouts))).toBe(true);
+    // Without the folder (or with it empty) every folder, as before.
+    const others = buildLibrary(workouts.slice(0, 1), [{ id: 1, name: "MasCoach Coach" }, { id: 2, name: ENGINE_FOLDER }], null);
+    expect(engineFolders(others)).toBe(others);
+    expect(engineOnly(others.flatMap((f) => f.workouts))).toBe(false);
+    expect(engineOnly([])).toBe(false);
   });
 });
 
