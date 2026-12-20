@@ -57,7 +57,31 @@ function statusLine(view: PlayerView): string | null {
 }
 
 /** The big box: zone, target, watts, the ERG window, time left in the step and its progress. */
-function PowerBox({ workout, view, roles, step }: { workout: PlayerWorkout; view: PlayerView; roles: string[]; step: PlayerStep | undefined }) {
+/** ERG or resistance, always in sight on the power box (asked for in the page, not only in the «⋯» sheet). During a sprint the trainer is in
+ *  resistance whatever the choice, as in MasCoach's player. */
+function ModeSwitch({ view, engine, ink }: { view: PlayerView; engine: PlayerEngine; ink: string }) {
+  const active = view.sprint.phase !== "off" ? "resistance" : view.session.mode;
+  const opt = (mode: "erg" | "resistance", text: string) => (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={active === mode}
+      className="min-h-11 rounded-full px-3.5 text-[13px] font-semibold leading-none"
+      style={active === mode ? { background: "rgba(255,255,255,.62)", color: "var(--z-ink)" } : { color: ink, opacity: 0.8 }}
+      onClick={() => engine.setMode(mode)}
+    >
+      {text}
+    </button>
+  );
+  return (
+    <div role="radiogroup" aria-label="Modalità del rullo" className="flex shrink-0 rounded-full p-0.5" style={{ background: "rgba(0,0,0,.12)" }}>
+      {opt("erg", "ERG")}
+      {opt("resistance", "Resistenza")}
+    </div>
+  );
+}
+
+function PowerBox({ workout, view, engine, roles, step }: { workout: PlayerWorkout; view: PlayerView; engine: PlayerEngine; roles: string[]; step: PlayerStep | undefined }) {
   const s = view.session;
   const sprinting = view.sprint.phase === "go";
   const free = Boolean(step?.free) && !sprinting;
@@ -80,12 +104,10 @@ function PowerBox({ workout, view, roles, step }: { workout: PlayerWorkout; view
       style={{ background: `var(--z${zone})`, color: ink, containerType: "size", containerName: "rp", transition: "background-color .6s ease" }}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="num rounded-full px-2.5 py-1 text-[13px] font-semibold leading-none" style={{ background: "rgba(255,255,255,.38)", color: "var(--z-ink)" }}>
+        <span className="num min-w-0 truncate rounded-full px-2.5 py-1 text-[13px] font-semibold leading-none" style={{ background: "rgba(255,255,255,.38)", color: "var(--z-ink)" }}>
           Z{zone} · {ZONE_NAME[zone]}
         </span>
-        <span className="num text-[13px] font-medium opacity-85">
-          {resistance ? `livello ${sprinting ? sprintLevel(view) : s.level} / ${view.levels.length - 1}` : `obiettivo ${fmt(view.target)} W`}
-        </span>
+        <ModeSwitch view={view} engine={engine} ink={ink} />
       </div>
 
       {/* The watts: as big as the box allows. */}
@@ -94,7 +116,10 @@ function PowerBox({ workout, view, roles, step }: { workout: PlayerWorkout; view
           {fmt(view.power)}
           <span className="ml-1 font-medium opacity-70" style={{ fontSize: "clamp(18px, 7cqh, 30px)" }}>W</span>
         </div>
-        <div className="num mt-1 text-center text-[13px] font-medium opacity-85" role="status">
+        <div className="num mt-1 text-center text-[15px] font-semibold">
+          {resistance ? `livello ${sprinting ? sprintLevel(view) : s.level} / ${view.levels.length - 1}` : `obiettivo ${fmt(view.target)} W`}
+        </div>
+        <div className="num text-center text-[13px] font-medium opacity-85" role="status">
           {status ??
             (free
               ? `a tutta · circa ${fmt(step?.from)} W`
@@ -350,7 +375,7 @@ export function RulliPlayer({ workout, onExit }: { workout: PlayerWorkout; onExi
             <button type="button" className="min-h-9 text-[13px] font-normal underline underline-offset-2" onClick={() => engine.recalibrate(1)}>Annulla</button>
           </div>
         )}
-        <PowerBox workout={workout} view={view} roles={roles} step={step} />
+        <PowerBox workout={workout} view={view} engine={engine} roles={roles} step={step} />
         <NextStep workout={workout} view={view} roles={roles} />
         {s.status !== "ready" && <Metrics view={view} step={step} />}
         <div className="rp-ready-opt shrink-0">
