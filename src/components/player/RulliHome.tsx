@@ -22,10 +22,11 @@ import { SectionHeading } from "../sections/SectionPage";
 import { PedalaLink } from "./PedalaLink";
 
 /** The workout drawn small: one bar per block, wide as its duration and tall as its zone. `onBrand` is for the terracotta card. */
-function MiniProfile({ blocks, height, onBrand = false, className = "" }: { blocks: WorkoutBlock[]; height: number; onBrand?: boolean; className?: string }) {
+export function MiniProfile({ blocks, height, onBrand = false, className = "" }: { blocks: WorkoutBlock[]; height: number; onBrand?: boolean; className?: string }) {
   if (!blocks.length) return null;
   return (
-    <div className={`flex items-end gap-px ${className}`} style={{ height }} aria-hidden>
+    // Many short steps (30/15, 40/20) with a 1 px gap each left no width for the bars: no gap past 24 blocks.
+    <div className={`flex items-end ${blocks.length > 24 ? "" : "gap-px"} ${className}`} style={{ height }} aria-hidden>
       {blocks.map((b, i) => (
         <i
           key={i}
@@ -59,7 +60,7 @@ function WorkoutRow({ w, today }: { w: CalendarWorkout; today: string }) {
   );
 }
 
-function SessionRow({ r, onChange }: { r: Recording; onChange: () => void }) {
+export function SessionRow({ r, onChange }: { r: Recording; onChange: () => void }) {
   const [busy, setBusy] = useState(false);
   // On Intervals.icu already: the row is here because Strava is missing.
   const onIntervals = r.status === "uploaded";

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MasCoach Rulli has no home-screen widget: its receivers are taken out of the merged manifest. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <receiver android:name="it.mascoach.app.MasCoachWidget" tools:node="remove" />
+        <receiver android:name="it.mascoach.app.WidgetReceiver" tools:node="remove" />
+    </application>
+</manifest>

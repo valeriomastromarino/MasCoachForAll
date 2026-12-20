@@ -7,6 +7,7 @@ import { buildWidget } from "../widget";
 import { addDays, todayIso } from "../dates";
 import { demoData } from "../demo";
 import { demoRide } from "../demoRide";
+import { DEMO_FOLDERS, DEMO_WORKOUTS } from "../demoLibrary";
 import { cached } from "../intervals/cache";
 import {
   type ActivityPatch,
@@ -33,7 +34,7 @@ import {
 import { isTestId, testKindOf, testKindOfName, testWorkout } from "../player/fitnessTests";
 import { decodeLog, encodeLog, ERRLOG_NOTE, isErrEntry, type LogMeta } from "../errlog";
 import { CLOUD_NOTE, CLOUD_TEST, type CloudPayload, decodeCloud, encodeCloud, isCloudPayload } from "../profile/cloud";
-import { DEMO_WORKOUT_ID, demoWorkout, indoorFtp, outdoorFtp, playerWorkout } from "../player/load";
+import { DEMO_WORKOUT_ID, demoWorkout, indoorFtp, libraryIdOf, libraryWorkout, outdoorFtp, playerWorkout } from "../player/load";
 import type { PlayerWorkout } from "../player/timeline";
 import {
   combineDurability,
@@ -49,7 +50,8 @@ import { type LifeEvent, lifeFrom } from "../training/life";
 
 export type { CalendarData, HistoryData };
 export type ActivitiesPage = { rows: ActivityRow[]; oldest: string; newest: string };
-export type LibraryData = { folders: LibraryFolder[] };
+/** `ftp` = the athlete's indoor FTP (the Rulli app shows the watts of a library workout with it). */
+export type LibraryData = { folders: LibraryFolder[]; ftp?: number | null };
 export type DurabilityData = {
   windowDays: number;
   durations: number[];
@@ -441,16 +443,22 @@ const DEMO_LIBRARY: LibraryData = {
 };
 
 async function library(q: URLSearchParams): Promise<ApiResult> {
-  if (!intervalsConfigured()) return ok(DEMO_LIBRARY);
+  if (!intervalsConfigured()) {
+    const ftp = indoorFtp(demoData(1).athlete);
+    // The Rulli app browses the whole library: in demo a few sessions per zone (lib/demoLibrary.ts).
+    if (q.get("tutte") === "1") return ok({ folders: buildLibrary(DEMO_WORKOUTS, DEMO_FOLDERS, ftp), ftp } satisfies LibraryData);
+    return ok({ ...DEMO_LIBRARY, ftp });
+  }
   // Steps written in watts ("10m 280w") need the FTP to find their zone: without it they all looked like Z1, and a
   // threshold workout was classed as recovery. With no FTP in the request, the athlete's outdoor FTP is used.
   const asked = Number(q.get("ftp")) || null;
-  const [{ workouts, folders }, athlete] = await Promise.all([fetchLibrary(), asked ? Promise.resolve(null) : fetchAthlete().catch(() => null)]);
+  const every = q.get("tutte") === "1";
+  const [{ workouts, folders }, athlete] = await Promise.all([fetchLibrary(), asked && !every ? Promise.resolve(null) : fetchAthlete().catch(() => null)]);
   const ftp = asked ?? outdoorFtp(athlete);
   const all = buildLibrary(workouts, folders, ftp);
   // When the engine folder exists (Road Cycling Academy plans) the engine, chat, widget and connector see only it;
-  // `tutte=1` gives every folder.
-  return ok({ folders: q.get("tutte") === "1" ? all : engineFolders(all) } satisfies LibraryData);
+  // `tutte=1` gives every folder (the Rulli app), with the indoor FTP.
+  return ok((every ? { folders: all, ftp: indoorFtp(athlete) } : { folders: engineFolders(all) }) satisfies LibraryData);
 }
 
 // ── Durability ──────────────────────────────────────────────────────────────────────────────────────
@@ -543,9 +551,20 @@ async function trainerWorkout(id: string): Promise<ApiResult> {
     const ftp = intervalsConfigured() ? indoorFtp(await fetchAthlete().catch(() => null)) : indoorFtp(demoData(1).athlete);
     return ok({ workout: testWorkout(kind, ftp, today) } satisfies TrainerWorkoutData);
   }
+  const demoLib = intervalsConfigured() ? undefined : DEMO_WORKOUTS.find((w) => w.id === libraryIdOf(id));
+  if (demoLib) return ok({ workout: libraryWorkout(demoLib, indoorFtp(demoData(1).athlete), today) } satisfies TrainerWorkoutData);
   if (id === DEMO_WORKOUT_ID || !intervalsConfigured()) {
     const ftp = intervalsConfigured() ? indoorFtp(await fetchAthlete().catch(() => null)) : indoorFtp(demoData(1).athlete);
     return ok({ workout: demoWorkout(ftp, today) } satisfies TrainerWorkoutData);
+  }
+  // A library workout (the Rulli app): ridden today, never paired with a calendar event.
+  const libId = libraryIdOf(id);
+  if (libId !== null) {
+    const [{ workouts }, athlete] = await Promise.all([fetchLibrary(), fetchAthlete().catch(() => null)]);
+    const w = workouts.find((x) => x.id === libId);
+    if (!w) return fail(404, "Allenamento non trovato nella libreria");
+    if (!w.workout_doc?.steps?.length) return fail(422, "Questo allenamento non ha passi strutturati su Intervals.icu");
+    return ok({ workout: libraryWorkout(w, indoorFtp(athlete), today) } satisfies TrainerWorkoutData);
   }
   const [event, athlete] = await Promise.all([fetchResolvedWorkout(id), fetchAthlete().catch(() => null)]);
   // A test the app planned on the calendar runs with the built-in protocol (end of the ramp, resistance, result), paired with its event.
@@ -561,7 +580,7 @@ async function trainerUpload(body: { fit?: string; name?: string; externalId?: s
   if (!body?.fit || !body.externalId) return fail(400, "Richiesta non valida");
   const bin = atob(body.fit);
   const file = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-  const pairedEventId = body.eventId && body.eventId !== DEMO_WORKOUT_ID && !isTestId(body.eventId) ? body.eventId : null;
+  const pairedEventId = body.eventId && body.eventId !== DEMO_WORKOUT_ID && !isTestId(body.eventId) && libraryIdOf(body.eventId) === null ? body.eventId : null;
   const id = await uploadActivity(file, { name: (body.name ?? "Rulli").slice(0, 200), externalId: body.externalId, pairedEventId });
   dashboardCache = null;
   return ok({ id });

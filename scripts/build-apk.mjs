@@ -1,7 +1,10 @@
-// `npm run build:apk` → android/app/build/outputs/apk/debug/app-debug.apk, copied to ./MasCoach.apk.
+// `npm run build:apk` → MasCoach (flavour «coach»), copied to ./MasCoach.apk.
+// `npm run build:apk:rulli` → MasCoach Rulli (flavour «rulli»), copied to ./MasCoachRulli.apk.
 // Builds the single-file web app, syncs it into the Android project and runs Gradle with Android Studio's bundled JDK.
+// Both apps share the Capacitor project (src/main: native code, plugins, MasCoach's page); the rulli flavour adds its own
+// name, icon background, manifest without the widget, and its page in src/rulli/assets/public (it wins over main's).
 import { execSync } from "node:child_process";
-import { copyFileSync, existsSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -16,16 +19,25 @@ if (!existsSync(sdk)) throw new Error(`Android SDK non trovato in ${sdk}: apri A
 const escaped = sdk.split("\\").join("\\\\").replace(":", "\\:");
 writeFileSync(path.join(root, "android", "local.properties"), `sdk.dir=${escaped}\n`);
 
+const rulli = process.argv[2] === "rulli";
+const flavour = rulli ? "rulli" : "coach";
+
 run("npm run build:file");
 run("npx cap sync android");
+if (rulli) {
+  run("npm run build:rulli");
+  const assets = path.join(root, "android", "app", "src", "rulli", "assets", "public");
+  mkdirSync(assets, { recursive: true });
+  copyFileSync(path.join(root, "dist-rulli", "index.html"), path.join(assets, "index.html"));
+}
 const gradle = path.join(root, "android", process.platform === "win32" ? "gradlew.bat" : "gradlew");
 // Minutes since 1970 grow with every build (fits Android's version code); the name carries the date.
 const now = new Date();
 const versionCode = Math.floor(now.getTime() / 60000);
 const versionName = `1.0.${now.toISOString().slice(0, 10).replaceAll("-", "")}`;
-run(`"${gradle}" assembleDebug -PmcVersionCode=${versionCode} -PmcVersionName=${versionName}`, path.join(root, "android"));
+run(`"${gradle}" assemble${rulli ? "Rulli" : "Coach"}Debug -PmcVersionCode=${versionCode} -PmcVersionName=${versionName}`, path.join(root, "android"));
 
-const apk = path.join(root, "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk");
-const out = path.join(root, "MasCoach.apk");
+const apk = path.join(root, "android", "app", "build", "outputs", "apk", flavour, "debug", `app-${flavour}-debug.apk`);
+const out = path.join(root, rulli ? "MasCoachRulli.apk" : "MasCoach.apk");
 copyFileSync(apk, out);
 console.log(`\nAPK pronto: ${out}`);

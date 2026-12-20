@@ -1,11 +1,16 @@
 // Turns an Intervals.icu planned workout into what the player runs; plus a built-in workout to try the trainer
 // without Intervals.icu (demo data, or just testing the connection).
-import type { IcuAthlete, IcuEvent } from "../intervals/types";
+import type { IcuAthlete, IcuEvent, IcuLibraryWorkout } from "../intervals/types";
 import { capitalize } from "../text";
 import type { RawStep } from "../workout";
 import { buildTimeline, type PlayerWorkout, totalSecs } from "./timeline";
 
 export const DEMO_WORKOUT_ID = "prova";
+
+/** Player id of a library workout (the Rulli app plays the library too): "lib-123". Never paired with a calendar event. */
+export const LIBRARY_PREFIX = "lib-";
+export const libraryPlayerId = (id: number | string) => `${LIBRARY_PREFIX}${id}`;
+export const libraryIdOf = (id: string): number | null => (id.startsWith(LIBRARY_PREFIX) && /^\d+$/.test(id.slice(LIBRARY_PREFIX.length)) ? Number(id.slice(LIBRARY_PREFIX.length)) : null);
 
 /** Outdoor FTP of the athlete (the Ride settings). */
 export function outdoorFtp(athlete: IcuAthlete | null): number | null {
@@ -29,6 +34,21 @@ export function playerWorkout(e: IcuEvent, athleteFtp: number | null): PlayerWor
     date: e.start_date_local.slice(0, 10),
     ftp,
     description: e.description?.trim() || null,
+    steps,
+    totalSecs: totalSecs(steps),
+  };
+}
+
+/** A library workout ridden today (the Rulli app): same as a planned one, with the athlete's indoor FTP. */
+export function libraryWorkout(w: IcuLibraryWorkout, athleteFtp: number | null, today: string): PlayerWorkout {
+  const ftp = athleteFtp || 200;
+  const steps = buildTimeline(w.workout_doc?.steps, ftp);
+  return {
+    id: libraryPlayerId(w.id),
+    name: capitalize(w.name ?? "Allenamento"),
+    date: today,
+    ftp,
+    description: w.description?.trim() || null,
     steps,
     totalSecs: totalSecs(steps),
   };

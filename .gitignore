@@ -44,6 +44,7 @@ next-env.d.ts
 
 # single-file build output
 /dist-file
+/dist-rulli
 
 # MasCoachForAll: credenziali e prompt personali
 credenziali-mascoach.txt

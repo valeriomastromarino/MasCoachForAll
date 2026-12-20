@@ -17,6 +17,19 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Two apps from the same project: MasCoach (coach) and MasCoach Rulli (rulli: the trainer player and the library).
+    // The rulli flavour has its own name, icon background and web page (src/rulli/assets/public, see scripts/build-apk.mjs).
+    flavorDimensions = ["app"]
+    productFlavors {
+        coach {
+            dimension "app"
+            applicationId "it.mascoachforall.app"
+        }
+        rulli {
+            dimension "app"
+            applicationId "it.mascoachforall.rulli"
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false

@@ -41,7 +41,7 @@ import { usePlayer } from "./usePlayer";
 const card = "rounded-2xl";
 const cardStyle = { background: "var(--surface)", boxShadow: "var(--card-shadow)" };
 
-function shortDuration(secs: number): string {
+export function shortDuration(secs: number): string {
   if (secs < 60) return `${secs}s`;
   if (secs % 60 === 0 && secs < 3600) return `${secs / 60}min`;
   if (secs < 3600) return `${Math.floor(secs / 60)}min ${secs % 60}s`;
@@ -51,7 +51,7 @@ function shortDuration(secs: number): string {
 /** An error message as a sentence, so the text after it does not run on («…il file FIT. Resta salvata…»). */
 const sentence = (s: string) => (/[.!?…]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
 
-function stepText(s: PlayerStep, k = 1): string {
+export function stepText(s: PlayerStep, k = 1): string {
   const w = (x: number) => Math.round(x * k);
   return `${shortDuration(s.secs)} @ ${s.ramp ? `${w(s.from)}→${w(s.to)}` : w(s.from)}W`;
 }
@@ -81,7 +81,7 @@ function Metric({ icon, color, label, value, unit, sub, subColor, corner, right 
 }
 
 /** The sprint's resistance level on this trainer's scale (the same place on it: 14 of 20 is 7 on a trainer with 10 steps). */
-const sprintLevel = (view: PlayerView) => sprintLevelOn(view.sprint.cfg, view.levels.length - 1);
+export const sprintLevel = (view: PlayerView) => sprintLevelOn(view.sprint.cfg, view.levels.length - 1);
 
 /**
  * DFA α1, small, in the corner of the power box: only while the strap is connected and sending beat-to-beat intervals
@@ -240,7 +240,7 @@ function Profile({ workout, view, onRecal }: { workout: PlayerWorkout; view: Pla
   );
 }
 
-const KINDS: DeviceKind[] = ["trainer", "hr", "power"];
+export const KINDS: DeviceKind[] = ["trainer", "hr", "power"];
 
 const STATUS_TEXT: Record<DeviceView["status"], string> = {
   off: "non collegato",
@@ -261,7 +261,7 @@ const NEEDED: DeviceKind[] = ["trainer", "hr"];
  * One device. Manual management: «Collega» opens the chooser, «Ricollega» / «Riprova» try the device of this session
  * again, «Annulla» stops a connection in progress, «Scollega» closes it. Nothing connects by itself.
  */
-function DeviceCard({ kind, d, engine, compact = false }: { kind: DeviceKind; d: DeviceView; engine: PlayerEngine; compact?: boolean }) {
+export function DeviceCard({ kind, d, engine, compact = false }: { kind: DeviceKind; d: DeviceView; engine: PlayerEngine; compact?: boolean }) {
   const info = DEVICE_INFO[kind];
   const ok = d.status === "connected";
   const busy = d.status === "connecting";
@@ -312,7 +312,7 @@ function DeviceCard({ kind, d, engine, compact = false }: { kind: DeviceKind; d:
   );
 }
 
-function Devices({ view, engine }: { view: PlayerView; engine: PlayerEngine }) {
+export function Devices({ view, engine }: { view: PlayerView; engine: PlayerEngine }) {
   const problem = useMemo(() => bluetoothProblem(), []);
   return (
     <section className="player-flow-only" style={{ gridArea: "devices" }} aria-label="Strumenti collegati">
@@ -336,7 +336,7 @@ function Devices({ view, engine }: { view: PlayerView; engine: PlayerEngine }) {
  * one row per device with «Collega»; with trainer and strap connected it becomes one green line; it goes away at the
  * first pedal stroke. Computers already have the devices in the bottom bar (`player-flow-only` hides it there).
  */
-function BeforeStart({ view, engine }: { view: PlayerView; engine: PlayerEngine }) {
+export function BeforeStart({ view, engine }: { view: PlayerView; engine: PlayerEngine }) {
   const problem = useMemo(() => bluetoothProblem(), []);
   if (view.session.status !== "ready") return null;
   if (problem) {
@@ -420,7 +420,7 @@ function BeforeStartRow({ kind, d, engine }: { kind: DeviceKind; d: DeviceView; 
 }
 
 /** A device connected earlier in this session that is not any more: nothing reconnects by itself, so it shows at the top. */
-function DroppedAlert({ view, engine }: { view: PlayerView; engine: PlayerEngine }) {
+export function DroppedAlert({ view, engine }: { view: PlayerView; engine: PlayerEngine }) {
   const dropped = KINDS.filter((k) => view.devices[k].dropped);
   if (!dropped.length) return null;
   return (
@@ -452,7 +452,7 @@ function DroppedAlert({ view, engine }: { view: PlayerView; engine: PlayerEngine
 }
 
 /** Above the metrics: the warning before a sprint, and the sprint itself while it lasts. */
-function SprintAlert({ view }: { view: PlayerView }) {
+export function SprintAlert({ view }: { view: PlayerView }) {
   const sp = view.sprint;
   if (sp.phase === "off") return null;
   if (sp.phase === "warn") {
@@ -504,7 +504,7 @@ function Switch({ on }: { on: boolean }) {
 }
 
 /** Footer: turns the automatic sprints on or off; tapping the text opens their settings. */
-function SprintToggle({ view, engine, onSettings }: { view: PlayerView; engine: PlayerEngine; onSettings: () => void }) {
+export function SprintToggle({ view, engine, onSettings }: { view: PlayerView; engine: PlayerEngine; onSettings: () => void }) {
   const c = view.sprint.cfg;
   return (
     <div className="flex items-center justify-between gap-3">
@@ -542,7 +542,7 @@ function OptionRow<T extends number>({ label, options, value, text, onPick }: { 
   );
 }
 
-function SprintSheet({ view, engine, onClose }: { view: PlayerView; engine: PlayerEngine; onClose: () => void }) {
+export function SprintSheet({ view, engine, onClose }: { view: PlayerView; engine: PlayerEngine; onClose: () => void }) {
   const c = view.sprint.cfg;
   // Levels 1 to 20 (the trainer's own steps when it has fewer); 0, the lowest resistance, is no sprint and stays on − only.
   const top = Math.max(1, view.levels.length - 1);
@@ -578,7 +578,7 @@ function SprintSheet({ view, engine, onClose }: { view: PlayerView; engine: Play
 }
 
 /** "Ricalibra": the rest of the session at 100 / 95 / 90 / 85 % of the planned watts. */
-function RecalSheet({ view, workout, engine, onClose }: { view: PlayerView; workout: PlayerWorkout; engine: PlayerEngine; onClose: () => void }) {
+export function RecalSheet({ view, workout, engine, onClose }: { view: PlayerView; workout: PlayerWorkout; engine: PlayerEngine; onClose: () => void }) {
   const s = view.session;
   const [pick, setPick] = useState<number>(s.scale);
   const next = workout.steps[Math.min(workout.steps.length - 1, s.stepIndex + 1)];
@@ -625,7 +625,7 @@ function RecalSheet({ view, workout, engine, onClose }: { view: PlayerView; work
   );
 }
 
-function ModeSelector({ view, engine }: { view: PlayerView; engine: PlayerEngine }) {
+export function ModeSelector({ view, engine }: { view: PlayerView; engine: PlayerEngine }) {
   const s = view.session;
   const sprinting = view.sprint.phase !== "off";
   const active = sprinting ? "resistance" : s.mode;
@@ -689,7 +689,7 @@ function Controls({ view, engine }: { view: PlayerView; engine: PlayerEngine }) 
 
 // ── Dialogs ─────────────────────────────────────────────────────────────────────────────────────────
 
-function Sheet({ children }: { children: React.ReactNode }) {
+export function Sheet({ children }: { children: React.ReactNode }) {
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center p-4 sm:items-center" style={{ background: "rgba(10, 12, 20, 0.55)" }} role="dialog" aria-modal="true">
       <div className="w-full max-w-md rounded-2xl p-5" style={{ background: "var(--surface)", boxShadow: "var(--tip-shadow)" }}>
@@ -699,7 +699,7 @@ function Sheet({ children }: { children: React.ReactNode }) {
   );
 }
 
-function ExitSheet({ onSave, onStay, onDiscard }: { onSave: () => void; onStay: () => void; onDiscard: () => void }) {
+export function ExitSheet({ onSave, onStay, onDiscard }: { onSave: () => void; onStay: () => void; onDiscard: () => void }) {
   const [sure, setSure] = useState(false);
   return (
     <Sheet>
@@ -718,7 +718,8 @@ function ExitSheet({ onSave, onStay, onDiscard }: { onSave: () => void; onStay: 
   );
 }
 
-function FinishSheet({ view, engine, workout, onClose }: { view: PlayerView; engine: PlayerEngine; workout: PlayerWorkout; onClose: () => void }) {
+/** `activityLink`: «Apri l'uscita» goes to the ride's page (MasCoach); the Rulli app has no such page. */
+export function FinishSheet({ view, engine, workout, onClose, activityLink = true }: { view: PlayerView; engine: PlayerEngine; workout: PlayerWorkout; onClose: () => void; activityLink?: boolean }) {
   const rec = view.finished;
   if (!rec) {
     return (
@@ -759,7 +760,7 @@ function FinishSheet({ view, engine, workout, onClose }: { view: PlayerView; eng
         </div>
       )}
       <div className="mt-4 flex flex-wrap gap-2">
-        {uploaded && rec.uploadedId && (
+        {activityLink && uploaded && rec.uploadedId && (
           <Link href={`/attivita/${rec.uploadedId}`} className="min-h-12 rounded-xl px-4 text-sm font-medium" style={{ background: "var(--accent-bg)", color: "var(--accent-ink)" }}>
             Apri l&apos;uscita
           </Link>

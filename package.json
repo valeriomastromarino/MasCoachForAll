@@ -10,7 +10,9 @@
     "test": "vitest run",
     "build:file": "vite build --config standalone/vite.config.mts",
     "check": "next typegen && tsc --noEmit && eslint src standalone && vitest run",
-    "build:apk": "node scripts/build-apk.mjs"
+    "build:apk": "node scripts/build-apk.mjs",
+    "build:rulli": "vite build --config standalone-rulli/vite.config.mts",
+    "build:apk:rulli": "node scripts/build-apk.mjs rulli"
   },
   "dependencies": {
     "@capacitor-community/bluetooth-le": "^8.3.0",

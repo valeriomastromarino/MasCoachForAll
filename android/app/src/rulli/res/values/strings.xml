@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- MasCoach Rulli: the second app (flavour «rulli»), with only the trainer player and the library. -->
+<resources>
+    <string name="app_name">MasCoach Rulli</string>
+    <string name="title_activity_main">MasCoach Rulli</string>
+</resources>
