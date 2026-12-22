@@ -10,7 +10,7 @@ import { ReadinessLine } from "./parts";
 import { TodayWorkout } from "./TodayWorkout";
 import { WindToday } from "./WindToday";
 
-function Tile({ label, value, hint, href }: { label: string; value: string; hint?: string; href: string }) {
+export function Tile({ label, value, hint, href }: { label: string; value: string; hint?: string; href: string }) {
   return (
     <Link href={href} className="card block min-h-16 px-3 py-2.5">
       <div className="text-[13px] text-muted">{label}</div>

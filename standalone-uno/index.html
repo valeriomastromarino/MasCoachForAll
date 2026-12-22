@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="it" class="h-full antialiased">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MasCoach</title>
+    <!-- Fonts are inside the file (app.css): the app looks the same offline and asks nobody for them. -->
+    <style>
+      :root {
+        --font-geist-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+        --font-geist-mono: "Geist Mono", ui-monospace, monospace;
+      }
+    </style>
+    <!-- Theme before first paint: saved choice, else Night if the device is dark. -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("mascoach-theme");
+          if (t !== "day" && t !== "night" && t !== "paper") t = matchMedia("(prefers-color-scheme: dark)").matches ? "night" : "day";
+          document.documentElement.dataset.theme = t;
+          var a = JSON.parse(localStorage.getItem("mascoach-accent"));
+          if (a && isFinite(a.h) && isFinite(a.s)) {
+            var d = document.documentElement;
+            d.dataset.accent = "1";
+            d.style.setProperty("--accent-h", a.h);
+            d.style.setProperty("--accent-s", a.s);
+          }
+        } catch (e) {
+          document.documentElement.dataset.theme = "day";
+        }
+      })();
+    </script>
+  </head>
+  <body class="min-h-full">
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

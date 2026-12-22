@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same logo as MasCoach on dark brown, so the three icons are told apart on the home screen. -->
+<resources>
+    <color name="ic_launcher_background">#4A2A1C</color>
+</resources>

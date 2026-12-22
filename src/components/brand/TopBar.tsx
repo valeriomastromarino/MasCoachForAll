@@ -22,7 +22,7 @@ const REFRESH_TEXT: Record<RefreshState, string> = {
  * «Aggiorna dati» as a symbol at the right end of the top bar (19 November 2026: the athlete wanted it by the logo, and from
  * 6 November it was a button in Impostazioni). It turns while reading, then shows for a moment whether it worked.
  */
-function RefreshButton() {
+export function RefreshButton() {
   const [state, setState] = useState<RefreshState>("idle");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -66,7 +66,7 @@ function RefreshButton() {
  * were the pill «‹ Altro», a title «‹ Altro» and Android's Back). It goes back where the athlete was; to Oggi if the app opened
  * right on this page (a link from the widget).
  */
-function BackPill({ from }: { from: string }) {
+export function BackPill({ from }: { from: string }) {
   const router = useRouter();
   const back = () => (window.history.length > 1 ? window.history.back() : router.push("/"));
   return (

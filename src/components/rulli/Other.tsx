@@ -155,7 +155,7 @@ export function Profilo({ extra }: { extra?: React.ReactNode }) {
 }
 
 /** #/pedala/<id>: loads the workout (calendar event, library «lib-…», guided test or «prova») and opens the player. */
-export function Ride({ id }: { id: string }) {
+export function Ride({ id, activityLink = false }: { id: string; activityLink?: boolean }) {
   const [state, setState] = useState<{ id: string; workout: PlayerWorkout } | { id: string; error: string } | null>(null);
   useEffect(() => {
     let alive = true;
@@ -185,5 +185,5 @@ export function Ride({ id }: { id: string }) {
         </section>
       </div>
     );
-  return <RulliPlayer workout={current.workout} onExit={() => back("/")} />;
+  return <RulliPlayer workout={current.workout} activityLink={activityLink} onExit={() => back("/")} />;
 }

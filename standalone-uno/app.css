@@ -1,0 +1,50 @@
+/* The single app: MasCoach's stylesheet and fonts, plus where Tailwind should look for class names. */
+@import "../src/app/globals.css";
+
+@font-face {
+  font-family: "Geist";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "Geist Mono";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2") format("woff2-variations");
+}
+@source "../src";
+@source "./";
+
+/* The bar has no round button standing above it: pages need less room at the bottom than in MasCoach's phone app. */
+:root[data-compact] {
+  --nav-h: calc(4.25rem + env(safe-area-inset-bottom));
+}
+
+/* One-page player: on a short power box the secondary lines go, the watts stay. */
+@container rp (max-height: 250px) {
+  .rp-tall {
+    display: none;
+  }
+}
+
+/* Before the start, on a short screen, the session profile leaves room for the «Prima di partire» card. */
+@media (max-height: 820px) {
+  .rp-ready .rp-ready-opt {
+    display: none;
+  }
+}
+
+/* Very small screens (about 320 × 660): before the start the watts are still «–», so they leave the room to the target. */
+@container rp (max-height: 230px) {
+  .rp-ready .rp-watts {
+    display: none;
+  }
+}
+@media (max-height: 700px) {
+  .rp-ready .rp-next {
+    display: none;
+  }
+}

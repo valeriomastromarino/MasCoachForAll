@@ -112,7 +112,7 @@ function PowerBox({ workout, view, engine, roles, step }: { workout: PlayerWorko
 
       {/* The watts: as big as the box allows. */}
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
-        <div className="num flex items-baseline font-semibold leading-[0.9] tracking-tight" style={{ fontSize: "clamp(56px, min(30cqh, 36cqw), 132px)" }} aria-live="off">
+        <div className="rp-watts num flex items-baseline font-semibold leading-[0.9] tracking-tight" style={{ fontSize: "clamp(56px, min(30cqh, 36cqw), 132px)" }} aria-live="off">
           {fmt(view.power)}
           <span className="ml-1 font-medium opacity-70" style={{ fontSize: "clamp(18px, 7cqh, 30px)" }}>W</span>
         </div>
@@ -167,7 +167,7 @@ function NextStep({ workout, view, roles }: { workout: PlayerWorkout; view: Play
   const k = next && next.index >= s.scaleFrom ? s.scale : 1;
   const w = (x: number) => Math.round(x * k);
   return (
-    <div className="flex shrink-0 items-center gap-3 overflow-hidden rounded-2xl py-2 pl-0 pr-3" style={surface}>
+    <div className="rp-next flex shrink-0 items-center gap-3 overflow-hidden rounded-2xl py-2 pl-0 pr-3" style={surface}>
       <span className="h-9 w-1.5 shrink-0 rounded-r-full" style={{ background: next ? `var(--z${next.zone})` : "var(--border)" }} aria-hidden />
       <span className="text-[13px] text-muted">Poi</span>
       <span className="num min-w-0 flex-1 truncate text-sm font-medium">
@@ -315,7 +315,8 @@ function OptionsSheet({ view, engine, hasSprint, onRecal, onSprint, onClose }: {
   );
 }
 
-export function RulliPlayer({ workout, onExit }: { workout: PlayerWorkout; onExit: () => void }) {
+/** `activityLink`: «Apri l'uscita» at the end; only where the app has the page of a ride (the single app). */
+export function RulliPlayer({ workout, onExit, activityLink = false }: { workout: PlayerWorkout; onExit: () => void; activityLink?: boolean }) {
   const { engine, view } = usePlayer(workout);
   const [asking, setAsking] = useState(false);
   const [options, setOptions] = useState(false);
@@ -417,7 +418,7 @@ export function RulliPlayer({ workout, onExit }: { workout: PlayerWorkout; onExi
       )}
       {recal && !showFinish && <RecalSheet view={view} workout={workout} engine={engine} onClose={() => setRecal(false)} />}
       {sprintSettings && !showFinish && <SprintSheet view={view} engine={engine} onClose={() => setSprintSettings(false)} />}
-      {showFinish && <FinishSheet view={view} engine={engine} workout={workout} onClose={onExit} activityLink={false} />}
+      {showFinish && <FinishSheet view={view} engine={engine} workout={workout} onClose={onExit} activityLink={activityLink} />}
     </div>
   );
 }

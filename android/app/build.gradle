@@ -29,6 +29,11 @@ android {
             dimension "app"
             applicationId "it.mascoachforall.rulli"
         }
+        // The single app: Oggi, Allenamenti, Forma and the rest of MasCoach in the menu (page in src/uno/assets/public).
+        uno {
+            dimension "app"
+            applicationId "it.mascoachforall.uno"
+        }
     }
     buildTypes {
         release {

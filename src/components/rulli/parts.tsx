@@ -102,7 +102,7 @@ export function ItemRow({ it, fav, onOpen }: { it: Item; fav: boolean; onOpen: (
 
 export function List({ children }: { children: React.ReactNode }) {
   return (
-    <ul className={`${card} divide-y py-1`} style={{ ...cardStyle, borderColor: "var(--border)" }}>
+    <ul className={`${card} divide-y divide-[var(--border)] py-1`} style={{ ...cardStyle, borderColor: "var(--border)" }}>
       {children}
     </ul>
   );

@@ -110,7 +110,9 @@ describe("the week, races, the small words", () => {
     const [ask, pick] = talk(`${SOGLIA} gara`, `Gara B ${SOGLIA}: importante`);
     expect(ask.reply.choices).toHaveLength(3);
     expect(confirm(pick)).toMatchObject({ type: "race_add", priority: "RACE_B" });
-    expect(confirm(one("il 20 dicembre ho una granfondo di 120 km, è il mio obiettivo"))).toMatchObject({ type: "race_add", priority: "RACE_A" });
+    // A date always ahead: with a fixed one the test broke once that day had passed.
+    const far = new Date(`${addDays(ctx.today, 60)}T12:00:00`).toLocaleDateString("it-IT", { day: "numeric", month: "long" });
+    expect(confirm(one(`il ${far} ho una granfondo di 120 km, è il mio obiettivo`))).toMatchObject({ type: "race_add", priority: "RACE_A" });
     expect(one("cosa faccio il giorno della gara?").reply.confirm).toBeUndefined();
   });
   it("«ok», «sì», «dai» with nothing to confirm are not «non ho capito»", () => {

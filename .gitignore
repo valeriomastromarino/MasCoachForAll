@@ -55,3 +55,5 @@ artefatto/indirizzo.txt
 
 # Android
 *.apk
+
+/dist-uno

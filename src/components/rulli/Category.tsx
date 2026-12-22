@@ -17,7 +17,7 @@ function GuidedTests() {
   return (
     <>
       <Label>Test guidati di MasCoach</Label>
-      <ul className={`${card} divide-y py-1`} style={{ ...cardStyle, borderColor: "var(--border)" }}>
+      <ul className={`${card} divide-y divide-[var(--border)] py-1`} style={{ ...cardStyle, borderColor: "var(--border)" }}>
         {(Object.keys(TEST_IDS) as TestKind[]).map((k) => (
           <li key={k} className="flex min-h-14 items-center gap-3 py-2">
             <div className="min-w-0 flex-1">
@@ -42,7 +42,8 @@ function GuidedTests() {
   );
 }
 
-export function Category({ cls }: { cls: string }) {
+/** `backLink`: the way back to the library; off where the top bar already has «Indietro» (the single app). */
+export function Category({ cls, backLink = true }: { cls: string; backLink?: boolean }) {
   const { data: lib, error } = useLibrary();
   const favs = useFavourites();
   const cat = categoryOf(cls);
@@ -59,11 +60,11 @@ export function Category({ cls }: { cls: string }) {
   const rca = inCat.filter((i) => i.src === "rca").length;
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2">
+      {backLink && <div className="flex items-center gap-2">
         <button type="button" onClick={() => back("/libreria")} className="flex min-h-11 items-center gap-1 rounded-full pl-2 pr-3.5 text-sm font-medium" style={cardStyle}>
           <IconChevronLeft size={18} aria-hidden /> Libreria
         </button>
-      </div>
+      </div>}
       <div className="flex items-center gap-3 px-1">
         <i className="block h-9 w-3 shrink-0 rounded" style={{ background: cat?.color ?? "var(--faint)" }} aria-hidden />
         <div className="min-w-0 flex-1">

@@ -90,7 +90,7 @@ function YesterdayRides({ rides, load }: { rides: ActivityRow[]; load: number })
 }
 
 /** How far along the readiness scale each level sits (the bar shows the level, not a measured percentage). */
-const READINESS_SHARE: Record<ReadinessLevel, number> = { verde: 1, giallo: 0.6, rosso: 0.25, grigio: 0 };
+export const READINESS_SHARE: Record<ReadinessLevel, number> = { verde: 1, giallo: 0.6, rosso: 0.25, grigio: 0 };
 
 /**
  * Today's verdict in one line (phone app, design D with the rules of A, 19 November 2026): the level's mark, the verdict and its

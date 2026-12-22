@@ -95,6 +95,7 @@ capacitor-cordova-android-plugins
 # Copied web assets
 app/src/main/assets/public
 app/src/rulli/assets/public
+app/src/uno/assets/public
 
 # Generated Config files
 app/src/main/assets/capacitor.config.json

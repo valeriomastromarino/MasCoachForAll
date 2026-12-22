@@ -88,13 +88,13 @@ function DoneRow({ a }: { a: CalendarActivity }) {
   );
 }
 
-function PlanRow({ w }: { w: CalendarWorkout }) {
+function PlanRow({ w, when }: { w: CalendarWorkout; when?: string }) {
   return (
     <li className="flex min-h-14 items-center gap-3 py-2">
       <MiniProfile blocks={w.blocks} height={28} className="w-14 shrink-0" />
       <div className="min-w-0 flex-1">
         <div className="truncate text-[15px] font-medium">{w.name}</div>
-        <div className="num text-[13px] text-muted">{[w.secs !== null ? fmtDuration(w.secs) : null, w.tss !== null ? `TSS ${Math.round(w.tss)}` : null].filter(Boolean).join(" · ")}</div>
+        <div className="num text-[13px] text-muted">{[when, w.secs !== null ? fmtDuration(w.secs) : null, w.tss !== null ? `TSS ${Math.round(w.tss)}` : null].filter(Boolean).join(" · ")}</div>
       </div>
       {w.blocks.length > 0 && (
         <button
@@ -111,7 +111,8 @@ function PlanRow({ w }: { w: CalendarWorkout }) {
   );
 }
 
-function Piano() {
+/** `upcoming`: every session still to do in the two weeks read, instead of tomorrow's only (the single app). */
+function Piano({ upcoming }: { upcoming: boolean }) {
   const { data, error } = useWeek();
   const [picked, setPicked] = useState<string | null>(null);
   if (!data) return <p className="px-1 text-sm text-muted">{error ?? "Carico la settimana…"}</p>;
@@ -125,6 +126,7 @@ function Piano() {
   const weekDone = cal.activities.filter((a) => a.date >= from && a.date <= today && isRide(a) && a.date !== day).sort((a, b) => a.date.localeCompare(b.date));
   const tomorrow = addDays(day, 1);
   const next = planned(tomorrow);
+  const later = upcoming ? cal.workouts.filter((w) => w.date > today && w.date !== day && isBikeSession(w)).sort((a, b) => a.date.localeCompare(b.date)) : [];
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-7 gap-1" role="group" aria-label="Questa settimana">
@@ -191,6 +193,16 @@ function Piano() {
         ) : null}
       </section>
 
+      {later.length > 0 && (
+        <>
+          <Label>Le prossime</Label>
+          <List>
+            {later.map((w) => (
+              <PlanRow key={w.id} w={w} when={`${capitalize(dayName(w.date, "short"))} ${Number(w.date.slice(8))}`} />
+            ))}
+          </List>
+        </>
+      )}
       {weekDone.length > 0 && (
         <>
           <Label>Fatte questa settimana</Label>
@@ -201,7 +213,7 @@ function Piano() {
           </List>
         </>
       )}
-      {next.length > 0 && (
+      {!upcoming && next.length > 0 && (
         <>
           <Label>
             {tomorrow === addDays(today, 1) ? "Domani" : "Il giorno dopo"} · {dayName(tomorrow)}
@@ -308,19 +320,20 @@ function Libreria() {
   );
 }
 
-export function Home({ view }: { view: "piano" | "libreria" }) {
+/** The Rulli app opens on it (Piano / Libreria); the single app has it as «Allenamenti» (Da fare / Libreria). */
+export function Home({ view, planPath = "/", planLabel = "Piano", upcoming = false }: { view: "piano" | "libreria"; planPath?: string; planLabel?: string; upcoming?: boolean }) {
   return (
     <div className="space-y-3">
       <Segmented
         label="Vista"
         value={view}
-        onChange={(v) => replace(v === "piano" ? "/" : "/libreria")}
+        onChange={(v) => replace(v === "piano" ? planPath : "/libreria")}
         items={[
-          { v: "piano", label: "Piano" },
+          { v: "piano", label: planLabel },
           { v: "libreria", label: "Libreria" },
         ]}
       />
-      {view === "piano" ? <Piano /> : <Libreria />}
+      {view === "piano" ? <Piano upcoming={upcoming} /> : <Libreria />}
     </div>
   );
 }
