@@ -114,6 +114,32 @@ describe("player engine", () => {
     expect(samples[32].target).toBeNull();
   });
 
+  it("obeys the buttons of the Zwift Click, and ignores them when the ride is over", () => {
+    const engine = new PlayerEngine(demoWorkout(250, "2026-10-31"));
+    const press = (b: string) => (engine.click as unknown as { onPress: (b: string) => void }).onPress(b);
+    const base = engine.getView().target;
+    press("plus");
+    press("plus");
+    press("b");
+    expect(engine.getView().target).toBe(base + 5);
+    press("z");
+    expect(engine.getView().session.mode).toBe("resistance");
+    press("plus");
+    expect(engine.getView().session.level).toBe(START_LEVEL + 1);
+    press("z");
+    expect(engine.getView().session.mode).toBe("erg");
+    press("a");
+    expect(engine.getView().session.status).toBe("running");
+    press("a");
+    expect(engine.getView().session.status).toBe("paused");
+    press("y");
+    expect(engine.getView().session.stepIndex).toBe(1);
+    for (let i = 0; i < 40 && engine.getView().session.status !== "done"; i++) press("y");
+    press("a");
+    press("z");
+    expect(engine.getView().session).toMatchObject({ status: "done", mode: "erg" });
+  });
+
   it("finishes: keeps the session when the upload fails", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "offline" }), { status: 502 })));
     const engine = new PlayerEngine(demoWorkout(250, "2026-10-31"));

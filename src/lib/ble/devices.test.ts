@@ -28,7 +28,8 @@ vi.mock("./radio", () => {
   };
 });
 
-import { forgetSavedDevices, HeartRateStrap, REFUSED_RETRY_MS, Trainer } from "./devices";
+import type { ClickButton } from "./click";
+import { Click, CLICK_IDLE_MS, forgetSavedDevices, HeartRateStrap, REFUSED_RETRY_MS, Trainer } from "./devices";
 import { ServiceMissing } from "./radio";
 
 const gatt = () => ({
@@ -270,5 +271,131 @@ describe("Trainer commands", () => {
     t.setTarget({ mode: "erg", watts: 180 });
     await drain();
     expect(g.writes.at(-1)).toEqual([0x05, 180, 0]);
+  });
+});
+
+describe("Zwift Click V2", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    radio.chosen = [];
+    radio.connects = [];
+    radio.disconnects = [];
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const RELEASED = [0x23, 0x08, 0xff, 0xff, 0xff, 0xff, 0x0f];
+  const PLUS = [0x23, 0x08, 0xff, 0xdf, 0xff, 0xff, 0x0f]; // bit 0x1000 at 0
+
+  /** A controller: `services` it has, what the app wrote, and `say` to send a frame. */
+  function puck(services: (number | string)[] = [0xfc82]) {
+    const sent: number[][] = [];
+    const listeners: ((v: DataView) => void)[] = [];
+    const say = (b: number[]) => listeners.forEach((f, i) => i === 0 && f(dv(...b)));
+    return {
+      sent,
+      say,
+      need: async (s: number | string) => {
+        if (!services.includes(s)) throw new ServiceMissing(String(s));
+      },
+      read: async () => dv(85),
+      notify: async (_s: unknown, _c: unknown, on: (v: DataView) => void) => void listeners.push(on),
+      write: async () => {},
+      send: async (_s: unknown, _c: unknown, b: Uint8Array) => {
+        sent.push([...b]);
+        if (b.length > 1) say([...b]); // the handshake is answered with «RideOn…»
+      },
+    };
+  }
+  async function start(g: ReturnType<typeof puck>) {
+    const presses: ClickButton[] = [];
+    const c = new Click(() => {}, (b) => presses.push(b));
+    radio.chosen.push({ id: "click", name: "Zwift Click", raw: null });
+    const p = c.choose();
+    await settle();
+    radio.connects[0].resolve(g);
+    await p;
+    return { c, presses };
+  }
+
+  it("connects, reads the battery and counts a held button once", async () => {
+    const g = puck();
+    const { c, presses } = await start(g);
+    expect(c.status).toBe("connected");
+    expect(c.battery).toBe(85);
+    expect(g.sent).toEqual([[0x52, 0x69, 0x64, 0x65, 0x4f, 0x6e, 2, 3]]);
+    g.say(PLUS);
+    g.say(PLUS);
+    g.say(RELEASED);
+    g.say(PLUS);
+    expect(presses).toEqual(["plus", "plus"]);
+  });
+
+  it("works with the older service, and says when the device is not a Click", async () => {
+    expect((await start(puck(["00000001-19ca-4651-86e5-fa29dcdd09d1"]))).c.status).toBe("connected");
+    radio.connects = [];
+    const { c } = await start(puck([]));
+    expect(c.status).toBe("off");
+    expect(c.error).toContain("non è un pomello");
+  });
+
+  it("restarts the idle controller before it sleeps, and comes back without a tap", async () => {
+    const g = puck();
+    const { c, presses } = await start(g);
+    await vi.advanceTimersByTimeAsync(CLICK_IDLE_MS - 1000);
+    g.say(PLUS);
+    g.say(RELEASED); // a button puts the restart off
+    await vi.advanceTimersByTimeAsync(CLICK_IDLE_MS - 1000);
+    expect(g.sent).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(g.sent.at(-1)).toEqual([0x18]);
+    radio.connects[0].onDrop();
+    expect(c.status).toBe("connecting");
+    expect(c.reviving).toBe(true);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(radio.connects).toHaveLength(2);
+    const back = puck();
+    radio.connects[1].resolve(back);
+    await drain();
+    expect(c.status).toBe("connected");
+    expect(c.reviving).toBe(false);
+    g.say(PLUS); // the old link says nothing any more
+    expect(presses).toEqual(["plus"]);
+    back.say(PLUS);
+    expect(presses).toEqual(["plus", "plus"]);
+  });
+
+  it("does not restart it with a button held down", async () => {
+    const g = puck();
+    await start(g);
+    g.say(PLUS);
+    await vi.advanceTimersByTimeAsync(CLICK_IDLE_MS * 2 + 1000);
+    expect(g.sent).toHaveLength(1);
+  });
+
+  it("gives up on a controller that is gone, and «Scollega» stops the search", async () => {
+    const one = await start(puck());
+    radio.connects[0].onDrop();
+    for (let i = 0; i < 60 && one.c.status === "connecting"; i++) {
+      await vi.advanceTimersByTimeAsync(3000);
+      radio.connects.at(-1)!.reject(new Error("non trovato"));
+      await drain();
+    }
+    expect(one.c.status).toBe("lost");
+    expect(one.c.reviving).toBe(false);
+
+    radio.connects = [];
+    const two = await start(puck());
+    radio.connects[0].onDrop();
+    two.c.disconnect();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(radio.connects).toHaveLength(1);
+    expect(two.c.status).toBe("off");
+  });
+
+  it("tells the left controller, locked by Zwift", async () => {
+    const g = puck();
+    const { c } = await start(g);
+    g.say([0xff, 0x03, 0x00, 0x0a]);
+    expect(c.left).toBe(true);
   });
 });

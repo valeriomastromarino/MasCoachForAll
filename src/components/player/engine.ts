@@ -3,7 +3,8 @@
 // A plain class (browser only) that the player screen subscribes to; see usePlayer.ts.
 import { logError } from "../data/errlog";
 import { rampFailing, rampShouldEnd } from "@/lib/player/fitnessTests";
-import { type DeviceKind, type DeviceStatus, forgetSavedDevices, HeartRateStrap, PowerMeter, Trainer } from "@/lib/ble/devices";
+import type { ClickButton } from "@/lib/ble/click";
+import { Click, type DeviceKind, type DeviceStatus, forgetSavedDevices, HeartRateStrap, PowerMeter, Trainer } from "@/lib/ble/devices";
 import type { IndoorBikeData } from "@/lib/ble/protocol";
 import { keepScreenOn, sessionService } from "@/lib/native";
 import { type DfaLive, dfaLive } from "@/lib/physio/dfa";
@@ -80,12 +81,13 @@ const RR_GAP_MS = 10000;
 const TRACE_POINTS = 1000;
 const SOUND_KEY = "mascoach-rulli-suoni";
 const SPRINT_KEY = "mascoach-rulli-sprint";
-const KINDS: DeviceKind[] = ["trainer", "hr", "power"];
+const KINDS: DeviceKind[] = ["trainer", "hr", "power", "click"];
 
 export class PlayerEngine {
   readonly trainer: Trainer;
   readonly hrStrap: HeartRateStrap;
   readonly pedals: PowerMeter;
+  readonly click: Click;
 
   private session: SessionState = initialSession();
   private trainerData: IndoorBikeData | null = null;
@@ -166,6 +168,7 @@ export class PlayerEngine {
         this.pmCadenceAt = Date.now();
       }
     });
+    this.click = new Click(changed, (b) => this.pressed(b));
     try {
       this.sound = localStorage.getItem(SOUND_KEY) !== "0";
     } catch {
@@ -182,7 +185,7 @@ export class PlayerEngine {
   }
 
   private link(kind: DeviceKind) {
-    return kind === "trainer" ? this.trainer : kind === "hr" ? this.hrStrap : this.pedals;
+    return kind === "trainer" ? this.trainer : kind === "hr" ? this.hrStrap : kind === "click" ? this.click : this.pedals;
   }
 
   // ── Store interface (useSyncExternalStore) ──
@@ -262,15 +265,18 @@ export class PlayerEngine {
       if (r) detail = r.target ? `non accetta ${r.target.mode === "erg" ? "la potenza" : "la resistenza"}: ${r.reason}` : `controllo non concesso: ${r.reason}`;
     }
     if (kind === "hr" && l.status === "connected") detail = this.hrStrap.sendsRr ? "RR" : "solo FC";
-    if (l.status === "connecting") detail = l.step;
+    if (kind === "click" && l.status === "connected") {
+      detail = this.click.left ? "è il sinistro, bloccato da Zwift: collega il destro" : this.click.battery !== null ? `batteria ${this.click.battery}%` : null;
+    }
+    if (l.status === "connecting") detail = l.reviving ? "si risveglia" : l.step;
     return {
       status: l.status,
       name: l.name,
       error: l.error,
       detail,
       retry: l.device !== null && (l.status === "off" || l.status === "lost"),
-      dropped: l.wasConnected && l.status !== "connected",
-      warning: kind === "trainer" && l.status === "connected" && this.trainer.refused !== null,
+      dropped: l.wasConnected && l.status !== "connected" && !l.reviving,
+      warning: l.status === "connected" && ((kind === "trainer" && this.trainer.refused !== null) || (kind === "click" && this.click.left)),
     };
   }
 
@@ -285,7 +291,7 @@ export class PlayerEngine {
       levels: this.trainer.levels,
       dfa: this.dfa,
       trace: this.trace,
-      devices: { trainer: this.deviceView("trainer"), hr: this.deviceView("hr"), power: this.deviceView("power") },
+      devices: { trainer: this.deviceView("trainer"), hr: this.deviceView("hr"), power: this.deviceView("power"), click: this.deviceView("click") },
       match: this.matchFactor(),
       refused: this.trainer.status === "connected" && this.trainer.refused ? { mode: this.trainer.refused.target?.mode ?? null, reason: this.trainer.refused.reason } : null,
       recording: this.rec?.status === "recording",
@@ -559,6 +565,20 @@ export class PlayerEngine {
     this.link(kind).disconnect();
     // Pedals taken off on purpose: ERG stops using the trainer/pedal ratio measured with them (a drop keeps it).
     if (kind === "power") this.match = { t: [], p: [] };
+  }
+
+  /**
+   * A button of the Zwift Click does what the same command does on screen: + and B are + and −, A start and pause,
+   * Y the next step, Z ERG or resistance (not in a sprint or in the all-out parts of a test, always in resistance).
+   */
+  private pressed(b: ClickButton) {
+    const s = this.session;
+    if (s.status === "done") return;
+    if (b === "plus") this.adjust(1);
+    else if (b === "b") this.adjust(-1);
+    else if (b === "a") this.play();
+    else if (b === "y") this.skip(1);
+    else if (sprintPhase(s, this.workout.steps, this.sprintCfg).phase === "off" && !this.workout.steps[s.stepIndex]?.free) this.setMode(s.mode === "erg" ? "resistance" : "erg");
   }
 
   play() {

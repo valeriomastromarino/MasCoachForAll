@@ -227,3 +227,7 @@ App Android separata solo per i rulli: le sedute che MasCoach mette in calendari
 2. Creazione allenamenti (editor + Claude) e invio a Intervals.icu / Garmin — serve una chiave API Anthropic
 3. Player per rulli: rulli FTMS in ERG e resistenza via Web Bluetooth, fascia cardio con RR e DFA α1 (Chrome su Windows/Android) — **specifica in `docs/player-rulli.md`** — ✅ fasi 1–3 (collegamenti, player, registrazione e caricamento); da fare: fase 4 (service worker per aprire il player senza rete) e 5 (Wahoo/Tacx legacy)
 4. Coach Claude con chat: pianificazione e adattamento su HRV e carico — ✅ prima versione via connettore MCP in Claude (abbonamento, senza chiave API); chat dentro l'app quando ci sarà una chiave Anthropic
+
+## Zwift Click V2 nel player (dicembre 2026)
+
+Il pomello **destro** dello Zwift Click V2 comanda `RulliPlayer`: + più, B meno, A avvia/pausa, Y step successivo, Z ERG/Resistenza. Protocollo in `lib/ble/click.ts` (non pubblicato da Zwift: un firmware nuovo può cambiarlo); il pomello sinistro è bloccato da Zwift e non si usa. Il pomello da solo si addormenta dopo ~65 s: l'app lo riavvia dopo 50 s e lo ricollega (`Link.revive`, unica eccezione alla gestione manuale), con una coda Bluetooth sua su Android (`clientOf` in `radio.ts`). Non provato con il pomello vero.

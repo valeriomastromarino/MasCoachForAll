@@ -32,7 +32,7 @@ import {
   DroppedAlert,
   ExitSheet,
   FinishSheet,
-  KINDS,
+  KINDS_CLICK,
   ModeSelector,
   RecalSheet,
   shortDuration,
@@ -303,10 +303,15 @@ function OptionsSheet({ view, engine, hasSprint, onRecal, onSprint, onClose }: {
         )}
         <div className="mb-2 mt-4 text-[13px] text-muted">Strumenti · si collegano a mano, a ogni seduta</div>
         <div className="space-y-2">
-          {KINDS.map((k) => (
+          {KINDS_CLICK.map((k) => (
             <DeviceCard key={k} kind={k} d={view.devices[k]} engine={engine} />
           ))}
         </div>
+        {view.devices.click.name && (
+          <p className="mt-2 text-[13px] leading-snug text-muted">
+            Pomello: <b>+</b> più · <b>B</b> meno · <b>A</b> pausa e riprendi · <b>Y</b> step successivo · <b>Z</b> ERG o resistenza
+          </p>
+        )}
         <button type="button" className="mt-4 min-h-12 w-full rounded-xl px-4 text-sm font-medium" style={{ background: "var(--accent-bg)", color: "var(--accent-ink)" }} onClick={onClose}>
           Fatto
         </button>
@@ -368,7 +373,7 @@ export function RulliPlayer({ workout, onExit, activityLink = false }: { workout
       {/* Before the start the «Prima di partire» card takes the room of the heart, cadence and DFA (still empty);
           on a short screen the session profile gives way too, so the power box never shrinks to nothing. */}
       <main className={`flex min-h-0 flex-1 flex-col gap-2 px-3 ${s.status === "ready" ? "rp-ready" : ""}`}>
-        {s.status === "ready" ? <BeforeStart view={view} engine={engine} /> : <DroppedAlert view={view} engine={engine} />}
+        {s.status === "ready" ? <BeforeStart view={view} engine={engine} kinds={KINDS_CLICK} /> : <DroppedAlert view={view} engine={engine} kinds={KINDS_CLICK} />}
         <SprintAlert view={view} />
         {s.scale < 1 && (
           <div className="flex shrink-0 items-center justify-between gap-3 rounded-xl px-3 py-1.5 text-sm font-medium" style={{ background: "var(--warning-bg)", color: "var(--warning-ink)" }}>

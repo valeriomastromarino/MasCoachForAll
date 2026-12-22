@@ -2,6 +2,9 @@
 // The radio itself is in radio.ts: Web Bluetooth in Chrome / Edge, Android's own Bluetooth in the app.
 // Manual management, chosen by the athlete on 10 November 2026 (reconnecting by itself caused trouble): no device is
 // remembered between sessions, each one is chosen with a tap, and a link that drops stays down until «Ricollega».
+// One exception, agreed on 22 December 2026: the Zwift Click falls asleep a minute after its last button, so once it
+// has been connected by hand the app keeps it awake and brings it back (class Click). Nothing else reconnects.
+import { CLICK, CLICK_HELLO, CLICK_RESTART, type ClickButton, parseClickFrame } from "./click";
 import {
   CONTROL_RESULT,
   type ControlResponse,
@@ -20,11 +23,11 @@ import {
   resistanceSteps,
   UUID,
 } from "./protocol";
-import { ChooserCancelled, type Gatt, type GattDevice, ServiceMissing, transport } from "./radio";
+import { ChooserCancelled, type Gatt, type GattDevice, type MakerFilter, ServiceMissing, transport, type Uuid } from "./radio";
 
 export type { GattDevice } from "./radio";
 
-export type DeviceKind = "trainer" | "hr" | "power";
+export type DeviceKind = "trainer" | "hr" | "power" | "click";
 /** `lost`: it was connected and dropped (nothing reconnects by itself). */
 export type DeviceStatus = "off" | "connecting" | "connected" | "lost";
 
@@ -36,6 +39,7 @@ export function bluetoothProblem(): string | null {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const STEP_MS = 15000;
 const CONNECT_TRIES = 3;
+const REVIVE_WAIT_MS = 1500;
 
 /** Rejects when a Bluetooth step never answers: some devices (Garmin watches on Android) accept the link and then go quiet. */
 function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
@@ -108,7 +112,7 @@ abstract class Link {
   }
 
   /** The service the device is found by, and others it should be allowed to use. */
-  protected abstract services(): { main: number; extra: number[] };
+  protected abstract services(): { main: Uuid; extra: Uuid[]; maker?: MakerFilter };
   /** Subscribes to the characteristics after (re)connection. */
   protected abstract setup(g: Gatt): Promise<void>;
 
@@ -126,8 +130,8 @@ abstract class Link {
   async choose(any = false): Promise<void> {
     let device: GattDevice;
     try {
-      const { main, extra } = this.services();
-      device = await transport().choose(main, extra, any);
+      const { main, extra, maker } = this.services();
+      device = await transport().choose(main, extra, any, maker);
     } catch (e) {
       if (e instanceof ChooserCancelled) return;
       this.set(this.status, chooserError(e));
@@ -146,6 +150,7 @@ abstract class Link {
   private async use(device: GattDevice): Promise<void> {
     const epoch = ++this.epoch;
     this.device = device;
+    this.reviving = false;
     this.set("connecting", null);
     let error: unknown = null;
     // Android often fails the first attempts (Garmin watches especially): a few tries within this one tap, on a clean
@@ -184,6 +189,7 @@ abstract class Link {
       this.step = null;
     }
     this.wasConnected = true;
+    this.reviving = false;
     this.set("connected", null);
   }
 
@@ -205,6 +211,37 @@ abstract class Link {
     // Drops while connecting are handled by the attempt in progress; an older link's drop is ignored.
     if (epoch !== this.epoch || this.status !== "connected") return;
     this.dropLink();
+    if (this.reviveMs > 0) void this.revive();
+    else this.set("lost", null);
+  }
+
+  /** How long a dropped device is looked for without a tap: 0 = never, the rule for everything but the Click. */
+  protected readonly reviveMs: number = 0;
+  /** Coming back by itself after a drop (or a restart asked by the app): not an alarm on screen. */
+  reviving = false;
+
+  /** Drops the link, if it is still up, and brings the same device back. Gives up after `reviveMs`. */
+  protected async revive(): Promise<void> {
+    const device = this.device;
+    if (!device) return;
+    const epoch = ++this.epoch;
+    this.dropLink();
+    this.reviving = true;
+    this.set("connecting", null);
+    const until = Date.now() + this.reviveMs;
+    // The first pause leaves the device the time to restart: too early and the old link answers.
+    for (let wait = REVIVE_WAIT_MS; Date.now() < until; wait = 3000) {
+      await sleep(wait);
+      if (epoch !== this.epoch) return;
+      try {
+        await this.connect(device, epoch);
+        return;
+      } catch {
+        if (epoch !== this.epoch) return;
+        this.dropLink();
+      }
+    }
+    this.reviving = false;
     this.set("lost", null);
   }
 
@@ -214,6 +251,7 @@ abstract class Link {
     this.dropLink();
     this.device = null;
     this.wasConnected = false;
+    this.reviving = false;
     this.step = null;
     this.set("off", null);
   }
@@ -495,5 +533,107 @@ export class PowerMeter extends Link {
       } else cadence = now - prev.at > 2500 ? 0 : null; // no new revolution for a while: not pedalling
     } else this.lastCrank = { ...m.crank, at: now };
     return [m.power, cadence];
+  }
+}
+
+// ── Zwift Click V2 (right controller) ───────────────────────────────────────────────────────────────
+
+/** Used alone, the controller falls asleep about 65 s after its last button: it is restarted before that. */
+export const CLICK_IDLE_MS = 50000;
+/** A dropped controller is looked for this long, then «Ricollega» (it may be out of battery or out of range). */
+const CLICK_REVIVE_MS = 90000;
+
+export class Click extends Link {
+  protected override readonly reviveMs = CLICK_REVIVE_MS;
+  battery: number | null = null;
+  /** It is the left controller, which Zwift locks: its buttons do nothing here. */
+  left = false;
+  private pressed: ClickButton[] = [];
+  private idle: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(
+    changed: () => void,
+    private readonly onPress: (b: ClickButton) => void,
+  ) {
+    super("click", changed);
+  }
+
+  protected services() {
+    return { main: CLICK.services[0], extra: [CLICK.services[1], CLICK.battery], maker: { company: CLICK.company, prefix: CLICK.rightPrefix } };
+  }
+
+  protected async setup(g: Gatt) {
+    this.pressed = [];
+    this.left = false;
+    const [recent, older] = CLICK.services;
+    let service = recent;
+    await this.stage(
+      "cerco i pulsanti",
+      g.need(recent).catch((e) => {
+        if (!(e instanceof ServiceMissing)) throw e;
+        service = older;
+        return g.need(older);
+      }),
+    ).catch(missing(`${this.name ?? "Il dispositivo"} non è un pomello Zwift Click.`));
+    let answered = () => {};
+    const hello = new Promise<void>((resolve) => (answered = resolve));
+    const read = (v: DataView) => {
+      // A frame of an older link must not press buttons.
+      if (this.gatt !== g) return;
+      const f = parseClickFrame(v);
+      if (f.kind === "hello") answered();
+      else if (f.kind === "locked" && !this.left) {
+        this.left = true;
+        this.set(this.status);
+      } else if (f.kind === "buttons") this.buttons(f.pressed);
+    };
+    await this.stage("attivo i pulsanti", g.notify(service, CLICK.buttons, read));
+    await this.stage("attivo i pulsanti", g.notify(service, CLICK.answer, read));
+    await this.stage("saluto il pomello", g.send(service, CLICK.command, CLICK_HELLO));
+    // Some controllers never answer and still send their buttons.
+    await Promise.race([hello, sleep(3000)]);
+    if (this.battery === null) {
+      try {
+        this.battery = (await withTimeout(g.read(CLICK.battery, CLICK.batteryLevel), 3000, "batteria")).getUint8(0);
+      } catch {
+        // Nice to have.
+      }
+    }
+    this.stayAwake(g, service);
+  }
+
+  /** The controller repeats the same frame while a button is held: only a new press counts. */
+  private buttons(now: ClickButton[]) {
+    const fresh = now.filter((b) => !this.pressed.includes(b));
+    this.pressed = now;
+    this.rearm?.();
+    for (const b of fresh) this.onPress(b);
+  }
+
+  private rearm: (() => void) | null = null;
+
+  /** Restarts the controller when no button was touched for a while, never with one held down. */
+  private stayAwake(g: Gatt, service: Uuid) {
+    const arm = () => {
+      if (this.idle) clearTimeout(this.idle);
+      this.idle = setTimeout(async () => {
+        if (this.gatt !== g || this.status !== "connected") return;
+        if (this.pressed.length) return arm();
+        await withTimeout(g.send(service, CLICK.command, CLICK_RESTART), 2000, "riavvio").catch(() => {});
+        // Usually the drop has already started the way back; if it did not come, the link is closed from here.
+        await sleep(500);
+        if (this.gatt === g && this.status === "connected") void this.revive();
+      }, CLICK_IDLE_MS);
+    };
+    this.rearm = arm;
+    arm();
+  }
+
+  override disconnect() {
+    if (this.idle) clearTimeout(this.idle);
+    this.idle = null;
+    this.rearm = null;
+    this.battery = null;
+    super.disconnect();
   }
 }

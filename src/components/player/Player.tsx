@@ -8,6 +8,7 @@ import {
   IconAdjustmentsHorizontal,
   IconBolt,
   IconCheck,
+  IconDeviceRemote,
   IconHeart,
   IconMinus,
   IconPlayerPause,
@@ -241,6 +242,8 @@ function Profile({ workout, view, onRecal }: { workout: PlayerWorkout; view: Pla
 }
 
 export const KINDS: DeviceKind[] = ["trainer", "hr", "power"];
+/** The player of MasCoach Uno and MasCoach Rulli also takes the Zwift Click. */
+export const KINDS_CLICK: DeviceKind[] = [...KINDS, "click"];
 
 const STATUS_TEXT: Record<DeviceView["status"], string> = {
   off: "non collegato",
@@ -253,6 +256,7 @@ const DEVICE_INFO: Record<DeviceKind, { label: string; short: string; role: stri
   trainer: { label: "Rullo", short: "Rullo", role: "ERG e resistenza", lost: "Rullo scollegato", icon: <IconTrainer size={20} />, color: "var(--fitness-ink)" },
   hr: { label: "Fascia cardio", short: "Fascia cardio", role: "FC e DFA α1", lost: "Fascia cardio scollegata", icon: <IconHeart size={20} />, color: "var(--rhr-ink)" },
   power: { label: "Pedali (facoltativi)", short: "Pedali", role: "facoltativi", lost: "Pedali scollegati", icon: <IconBolt size={20} />, color: "var(--fatigue-ink)" },
+  click: { label: "Zwift Click (pomello destro)", short: "Zwift Click", role: "facoltativo · pomello destro", lost: "Zwift Click scollegato", icon: <IconDeviceRemote size={20} />, color: "var(--accent-ink)" },
 };
 /** What a ride needs connected before it starts; the pedals are optional. */
 const NEEDED: DeviceKind[] = ["trainer", "hr"];
@@ -336,7 +340,7 @@ export function Devices({ view, engine }: { view: PlayerView; engine: PlayerEngi
  * one row per device with «Collega»; with trainer and strap connected it becomes one green line; it goes away at the
  * first pedal stroke. Computers already have the devices in the bottom bar (`player-flow-only` hides it there).
  */
-export function BeforeStart({ view, engine }: { view: PlayerView; engine: PlayerEngine }) {
+export function BeforeStart({ view, engine, kinds = KINDS }: { view: PlayerView; engine: PlayerEngine; kinds?: DeviceKind[] }) {
   const problem = useMemo(() => bluetoothProblem(), []);
   if (view.session.status !== "ready") return null;
   if (problem) {
@@ -351,7 +355,7 @@ export function BeforeStart({ view, engine }: { view: PlayerView; engine: Player
   if (ready === NEEDED.length) {
     return (
       <div role="status" className="player-flow-only mx-auto mb-3 flex w-full max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2 text-xs font-semibold" style={{ background: "var(--good-bg)", color: "var(--good-ink)" }}>
-        {KINDS.filter((k) => d[k].status === "connected").map((k) => (
+        {kinds.filter((k) => d[k].status === "connected").map((k) => (
           <span key={k} className="inline-flex min-w-0 items-center gap-1">
             <IconCheck size={14} className="shrink-0" aria-hidden />
             <span className="truncate" style={d[k].warning ? { color: "var(--critical-ink)" } : undefined}>
@@ -372,7 +376,7 @@ export function BeforeStart({ view, engine }: { view: PlayerView; engine: Player
         </span>
       </div>
       <div className="mt-1 divide-y" style={{ borderColor: "var(--border)" }}>
-        {KINDS.map((k) => (
+        {kinds.map((k) => (
           <BeforeStartRow key={k} kind={k} d={d[k]} engine={engine} />
         ))}
       </div>
@@ -420,8 +424,8 @@ function BeforeStartRow({ kind, d, engine }: { kind: DeviceKind; d: DeviceView; 
 }
 
 /** A device connected earlier in this session that is not any more: nothing reconnects by itself, so it shows at the top. */
-export function DroppedAlert({ view, engine }: { view: PlayerView; engine: PlayerEngine }) {
-  const dropped = KINDS.filter((k) => view.devices[k].dropped);
+export function DroppedAlert({ view, engine, kinds = KINDS }: { view: PlayerView; engine: PlayerEngine; kinds?: DeviceKind[] }) {
+  const dropped = kinds.filter((k) => view.devices[k].dropped);
   if (!dropped.length) return null;
   return (
     <div className="mx-auto mb-3 w-full max-w-6xl space-y-2">
