@@ -10,7 +10,7 @@ import type { CloudPayload } from "../profile/cloud";
 import { CLASS_SAY } from "../training/classify";
 import { recentFromRides } from "../training/done";
 import type { LifeEvent } from "../training/life";
-import { PHASE_INFO, planFromToday, type PlanWeek, RAMP_TARGET } from "../training/season";
+import { PHASE_INFO, placeSay, planFromToday, type PlanWeek, RAMP_TARGET } from "../training/season";
 import { type DayView, seasonWeeks } from "../training/weeks";
 
 const RIDE_CATEGORIES = ["strada", "offroad", "rulli"];
@@ -125,6 +125,7 @@ export function seasonPlanView(input: SeasonToolInput) {
       inizio_stagione: setup.start,
       gara_A: setup.raceA,
       periodo_di_picco: setup.peak ? { inizio: setup.peak.start, settimane: setup.peak.weeks } : null,
+      luogo: placeSay(setup.weekdayPlace) ?? "non scelto: decide la scheda atleta, seduta per seduta",
       ramp_rate: { scelta: setup.ramp, ctl_a_settimana: RAMP_TARGET[setup.ramp] },
       ore_massime_settimana: setup.maxHours,
       stop: setup.stops,

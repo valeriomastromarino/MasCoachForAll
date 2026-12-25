@@ -211,7 +211,7 @@ export function CoachChat({ data }: { data: DashboardData }) {
           }
           if (r.undo) undo = r.undo;
         }
-        push([say(lines.join(" "), { chips: okAll ? ["Cosa faccio oggi?", "Annulla", "Come va la settimana?"] : ["Riprova", "Cosa faccio oggi?"] })], { undo: okAll ? undo : null });
+        push([say(lines.join(" "), { chips: okAll ? ["Cosa faccio oggi?", ...(undo ? ["Annulla"] : []), "Come va la settimana?"] : ["Riprova", "Cosa faccio oggi?"] })], { undo: okAll ? undo : null });
         setBusy(false);
         return;
       }
@@ -240,11 +240,13 @@ export function CoachChat({ data }: { data: DashboardData }) {
     setBusy(true);
     commit(shown, r.state);
     const result = r.run ? await runAction(r.run, sheet) : await runUndo(r.undo!);
+    // «Annulla» only when there is something to take back (a deletion or a saved RPE has nothing).
+    const back = result.undo ? ["Annulla"] : [];
     const follow: ChatMessage = {
       id: uid(),
       role: "coach",
       text: result.message,
-      chips: result.ok ? (r.run ? (r.run.type === "create_workout" || r.run.type === "update_workout" ? ["Salva in libreria", "Annulla", "Cosa faccio oggi?"] : ["Cosa faccio oggi?", "Annulla", "Come va la settimana?"]) : ["Cosa faccio oggi?"]) : ["Riprova", "Cosa faccio oggi?"],
+      chips: result.ok ? (r.run ? (r.run.type === "create_workout" || r.run.type === "update_workout" ? ["Salva in libreria", ...back, "Cosa faccio oggi?"] : ["Cosa faccio oggi?", ...back, "Come va la settimana?"]) : ["Cosa faccio oggi?"]) : ["Riprova", "Cosa faccio oggi?"],
       at: new Date().toISOString(),
     };
     setThread((cur) => ({ messages: [...cur.messages, follow], state: { ...cur.state, undo: r.run ? (result.ok ? (result.undo ?? null) : null) : null } }));

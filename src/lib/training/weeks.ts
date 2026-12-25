@@ -4,7 +4,7 @@
 import { type CalendarWorkout, isBikeSession, type LibraryWorkout } from "@/lib/calendar";
 import { addDays, weekStart } from "@/lib/dates";
 import { type Classified, classifyWorkout, CLASS_SAY } from "./classify";
-import { type DayChoice, PHASE_INFO, type PlanWeek, type SeasonPlan, type SeasonSetup } from "./season";
+import { type DayChoice, PHASE_INFO, type PlanWeek, type SeasonPlan, type SeasonSetup, type WeekdayPlace } from "./season";
 import { isHard, isQuality, parseCap, planWeek, type RecentActivity, type SlotKind, type SuggestInput, weekday } from "./suggest";
 
 export type DayKind = "done" | "cal" | "mine" | "prop" | "rest" | "off" | "stop" | "race";
@@ -65,7 +65,8 @@ const isRide = (k: DayKind) => k === "done" || k === "cal" || k === "mine" || k 
 export const choicesOf = (setup: SeasonSetup | null | undefined): DayChoice[] => Object.values(setup?.weekPlans ?? {}).flat();
 
 function restKind(reason: string): DayKind {
-  if (/gara/i.test(reason) && !/dopo la gara/i.test(reason)) return "race";
+  // «allena la tenuta per la gara» is not the race: until 25 December 2026 a long day with nothing in the library showed «Gara A».
+  if (/c'è la gara/i.test(reason)) return "race";
   if (/ferie|trasferta|stop|febbre|Malattia/i.test(reason)) return "stop";
   if (/non è tra i giorni/i.test(reason)) return "off";
   return "rest";
@@ -131,7 +132,7 @@ export function seasonWeeks(input: SeasonWeeksInput): WeekView[] {
         recent,
         season: plan,
         chosen,
-        ...(future ? { readiness: "verde" as const, tsbYesterday: null, feeling: null, override: undefined, ctl: ctlThen, rampRate: null } : {}),
+        ...(future ? { readiness: "verde" as const, tsbYesterday: null, feeling: null, override: undefined, place: "any" as const, ctl: ctlThen, rampRate: null } : {}),
       },
       planned,
     ).filter((d) => d.date <= week.end);
@@ -141,7 +142,7 @@ export function seasonWeeks(input: SeasonWeeksInput): WeekView[] {
       if (d.planned) {
         const event = events.find((e) => e.date === d.date && e.name === d.planned!.name);
         const c = classifyWorkout(d.planned);
-        days.push({ date: d.date, kind: "cal", name: d.planned.name, mins: Math.round(c.mins), tss: Math.round(c.tss), indoor: c.indoor || d.planned.type === "VirtualRide", workout: d.planned, c, event });
+        days.push({ date: d.date, kind: "cal", name: d.planned.name, mins: Math.round(c.mins), tss: Math.round(c.tss), indoor: c.indoor, workout: d.planned, c, event });
         recent = [...recent, { date: d.date, name: d.planned.name, IF: null, tss: c.tss, movingTime: c.mins * 60, hard: c.hard, quality: c.quality, cls: c.cls, planned: true }];
       } else if (d.suggestion?.kind === "workout") {
         const m = d.suggestion.main;
@@ -186,6 +187,18 @@ export function freezeWeek(view: WeekView, today: string, existing: DayChoice[] 
     else if (d.kind === "rest") out.set(d.date, { date: d.date, id: null, mine: false });
   }
   return [...out.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * The season with another place for Monday to Friday. The days only held from an old proposal are proposed again from
+ * today on, on the new place; the ones the athlete chose, and the days gone, stay.
+ */
+export function withWeekdayPlace(setup: SeasonSetup, place: WeekdayPlace, today: string): SeasonSetup {
+  if (setup.weekdayPlace === place) return setup;
+  const plans = Object.entries(setup.weekPlans ?? {})
+    .map(([start, days]) => [start, days.filter((d) => d.mine || d.date < today)] as const)
+    .filter(([, days]) => days.length > 0);
+  return { ...setup, weekdayPlace: place, ...(setup.weekPlans ? { weekPlans: Object.fromEntries(plans) } : {}) };
 }
 
 /** Moves the choice of `from` to `to` in a frozen week; whatever was on `to` goes to `from` (a swap), or `from` becomes rest. */

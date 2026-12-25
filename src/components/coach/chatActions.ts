@@ -5,6 +5,7 @@
 import type { Action, UndoInfo } from "@/lib/coach/chat/context";
 import { sheetText, type AthleteProfile, loadProfile, notifyProfile, saveProfile, type SheetAthlete } from "@/lib/profile/profile";
 import type { Phenotype } from "@/lib/profile/phenotype";
+import type { SeasonSetup } from "@/lib/training/season";
 import { loadSeason, saveSeason } from "@/lib/training/seasonStore";
 import { scheduleCloudPush } from "../data/cloud";
 import { refreshLife, refreshPlanned } from "../data/trainingData";
@@ -126,7 +127,10 @@ export async function runAction(action: Action, sheet: SheetContext): Promise<Ac
       if (!setup) return { ok: false, message: "Non c'è ancora un piano di stagione: impostalo dalla pagina Stagione." };
       saveSeason({ ...setup, ...action.patch });
       scheduleCloudPush();
-      return { ok: true, message: "Piano aggiornato: lo vedi in Stagione e nell'allenamento di oggi." };
+      // Only the settings changed here go back with «annulla»: what the athlete touched in the Stagione page meanwhile stays.
+      const keys = Object.keys(action.patch) as (keyof SeasonSetup)[];
+      const was = Object.fromEntries(keys.map((k) => [k, setup[k]])) as Partial<SeasonSetup>;
+      return { ok: true, message: "Piano aggiornato: lo vedi in Stagione e nell'allenamento di oggi.", undo: { kind: "season_back", keys, was, label: action.label } };
     }
     case "rpe": {
       const r = await call(`/api/activity/${encodeURIComponent(action.activityId)}`, "PATCH", { rpe: action.rpe });
@@ -177,6 +181,13 @@ export async function runUndo(undo: UndoInfo): Promise<ActionResult> {
     const r = await call(`/api/calendar/events/${encodeURIComponent(undo.id)}`, "PATCH", { name: undo.name, description: undo.text, secs: undo.secs, ...(undo.indoor !== undefined ? { indoor: undo.indoor } : {}) });
     refreshPlanned();
     return r.ok ? { ok: true, message: "Rimessa com'era su Intervals." } : { ok: false, message: `Non sono riuscito a rimetterla com'era: ${r.error}` };
+  }
+  if (undo.kind === "season_back") {
+    const setup = loadSeason();
+    if (!setup) return { ok: false, message: "Il piano di stagione non c'è più: impostalo dalla pagina Stagione." };
+    saveSeason({ ...setup, ...Object.fromEntries(undo.keys.map((k) => [k, undo.was[k]])) });
+    scheduleCloudPush();
+    return { ok: true, message: "Il piano è tornato com'era." };
   }
   if (undo.kind === "move_back") {
     let failed = 0;

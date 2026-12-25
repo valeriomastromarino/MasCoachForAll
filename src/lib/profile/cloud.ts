@@ -13,6 +13,8 @@ export type CloudPayload = {
   /** Text of Scheda_atleta.md as it was when saved. */
   sheet: string | null;
   season: SeasonSetup | null;
+  /** The season cancelled last, kept so it can be put back (from 25 December 2026). */
+  lastSeason?: SeasonSetup | null;
 };
 
 export type CloudTarget = { date: string; externalId: string; name: string };
@@ -69,8 +71,10 @@ export function syncDecision(opts: { hasLocal: boolean; cloud: CloudPayload | nu
 export function mergeWithCloud(local: CloudPayload, existing: CloudPayload | null, opts: { seasonCleared?: boolean } = {}): CloudPayload {
   if (!existing) return local;
   const keepProfile = local.profile === null && existing.profile !== null;
+  const lastSeason = local.lastSeason ?? existing.lastSeason;
   return {
     ...local,
+    ...(lastSeason ? { lastSeason } : {}),
     profile: keepProfile ? existing.profile : local.profile,
     phenotype: keepProfile ? existing.phenotype : local.phenotype,
     sheet: keepProfile ? existing.sheet : local.sheet,

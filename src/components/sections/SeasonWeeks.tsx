@@ -13,7 +13,7 @@ import { CLASS_LABEL, type Classified, classifyWorkout, QUALITY, type WorkoutCla
 import { recentFromRides } from "@/lib/training/done";
 import { lightWeekAdvice, PHASE_INFO, type PhaseId, type SeasonPlan, type SeasonSetup } from "@/lib/training/season";
 import { saveSeason } from "@/lib/training/seasonStore";
-import { fastedOk, parseCap } from "@/lib/training/suggest";
+import { fastedOk, parseCap, pickedIndoors, seasonPlace } from "@/lib/training/suggest";
 import { type Variant, variantsFor } from "@/lib/training/variants";
 import { type DayView, freezeWeek, moveChoice, seasonWeeks, setChoice, type WeekView } from "@/lib/training/weeks";
 import { sectionsFromBlocks, toIntervalsText } from "@/lib/training/build/intervalsText";
@@ -87,7 +87,8 @@ export function SeasonWeeks({ data, setup, plan }: { data: DashboardData; setup:
         library,
         profile,
         phenotype: stored?.phenotype ?? null,
-        place: "any",
+        // «Oggi sui rulli» said in the chat holds for today, as in Oggi; the other days follow the season's choice.
+        place: overrides.place ?? "any",
         ftp: data.athlete.ftp,
         indoorFtp: data.athlete.indoorFtp,
         rampRate: data.status.rampRate,
@@ -104,7 +105,8 @@ export function SeasonWeeks({ data, setup, plan }: { data: DashboardData; setup:
   useEffect(() => {
     const s = strip.current;
     const on = s?.querySelector<HTMLElement>("[data-on='1']");
-    if (s && on) s.scrollLeft = on.offsetLeft - s.clientWidth / 2 + on.offsetWidth / 2;
+    // Measured on screen: `offsetLeft` counts from the page, not from the strip, and the strip opened weeks ahead of the chosen one.
+    if (s && on) s.scrollLeft += on.getBoundingClientRect().left - s.getBoundingClientRect().left - (s.clientWidth - on.offsetWidth) / 2;
   }, [sel]);
   useEffect(() => {
     if (!toast) return;
@@ -449,6 +451,8 @@ export function SeasonWeeks({ data, setup, plan }: { data: DashboardData; setup:
           library={library ?? []}
           roadOnly={!!profile?.disciplina && !/mtb/i.test(profile.disciplina)}
           fasted={(c) => fastedOk(profile, c)}
+          place={seasonPlace(plan, sheet.date)}
+          indoors={(c) => pickedIndoors(c, sheet.date, { season: plan, profile })}
           weekdayCap={parseCap(profile?.durataFeriali) ?? 120}
           ftp={data.athlete.ftp}
           indoorFtp={data.athlete.indoorFtp}
@@ -554,6 +558,9 @@ function DaySheet(props: {
   roadOnly: boolean;
   /** Fasted workouts the athlete's sheet accepts (the same rule as the engine). */
   fasted: (c: Classified) => boolean;
+  /** Where the season has this day ridden (null = not chosen), and whether a session picked for it goes on the trainer. */
+  place: "indoor" | "outdoor" | null;
+  indoors: (c: Classified) => boolean;
   weekdayCap: number;
   ftp: number | null;
   indoorFtp: number | null;
@@ -578,12 +585,15 @@ function DaySheet(props: {
   );
   const ofClass = pool.filter((c) => c.cls === cls).sort((a, b) => a.mins - b.mins);
   const ref = ride && d.mins ? d.mins : dow(d.date) >= 5 ? 120 : 60;
-  const options = ofClass.filter((c) => c.w.id !== d.workout?.id).sort((a, b) => Math.abs(a.mins - ref) - Math.abs(b.mins - ref)).slice(0, 4);
+  // The sessions made for where the day is ridden come first; the others follow.
+  const elsewhere = (c: Classified) => (props.place === "indoor" ? c.where === "outdoor" : props.place === "outdoor" ? c.indoor : false);
+  const options = ofClass.filter((c) => c.w.id !== d.workout?.id).sort((a, b) => Number(elsewhere(a)) - Number(elsewhere(b)) || Math.abs(a.mins - ref) - Math.abs(b.mins - ref)).slice(0, 4);
   // − and + always change the minutes shown: several workouts can round to the same minute.
   const now = Math.round(d.mins ?? 0);
   const sameType = ride && d.c?.cls === cls;
-  const shorter = sameType ? ofClass.filter((c) => Math.round(c.mins) < now).pop() : undefined;
-  const longer = sameType ? ofClass.find((c) => Math.round(c.mins) > now) : undefined;
+  const here = ofClass.filter((c) => !elsewhere(c));
+  const shorter = sameType ? here.filter((c) => Math.round(c.mins) < now).pop() : undefined;
+  const longer = sameType ? here.find((c) => Math.round(c.mins) > now) : undefined;
   // Other versions of the same session: same type, about the same time (also for a workout already on Intervals).
   const variants =
     ride && d.c && d.mins && d.date >= today
@@ -716,7 +726,7 @@ function DaySheet(props: {
               >
                 <span className="min-w-0">
                   <span className="block text-[12.5px] font-semibold leading-tight">{o.w.name}</span>
-                  <span className="num text-[11px] text-muted">{o.indoor ? "rulli" : "fuori"} · {Math.round(o.mins)} min · TSS {Math.round(o.tss)}{QUALITY.includes(o.cls) ? " · qualità" : ""}</span>
+                  <span className="num text-[11px] text-muted">{props.indoors(o) ? "rulli" : "fuori"} · {Math.round(o.mins)} min · TSS {Math.round(o.tss)}{QUALITY.includes(o.cls) ? " · qualità" : ""}</span>
                 </span>
                 <WorkoutProfile blocks={o.w.blocks} height={24} axis={false} />
               </button>

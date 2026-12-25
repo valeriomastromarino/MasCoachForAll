@@ -71,7 +71,9 @@ export type UndoInfo =
   | { kind: "life_delete"; id: string; label: string }
   | { kind: "restore_event"; id: string; name: string; text: string; secs: number | null; tss: number | null; label: string; indoor?: boolean }
   /** Sessions moved by the chat, put back on their days. */
-  | { kind: "move_back"; moves: { id: string; to: string }[]; label: string };
+  | { kind: "move_back"; moves: { id: string; to: string }[]; label: string }
+  /** Settings of the season changed by the chat, as they were: a key missing from `was` had no value. */
+  | { kind: "season_back"; keys: (keyof SeasonSetup)[]; was: Partial<SeasonSetup>; label: string };
 
 /** A session built by the chat, as the reply shows it: drawing, steps in watts, what was assumed and the check with the day. */
 export type WorkoutCard = {

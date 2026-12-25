@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCalendar, buildLibrary, calendarEvents, ENGINE_FOLDER, engineFolders, engineOnly, eventFromLibrary, isBikeSession } from "./calendar";
+import { buildCalendar, buildLibrary, calendarEvents, ENGINE_FOLDER, engineFolders, engineOnly, eventFromLibrary, isBikeSession, whereOf } from "./calendar";
 import { workoutBlocks, zoneOfFraction } from "./workout";
 
 describe("workoutBlocks", () => {
@@ -124,6 +124,24 @@ describe("library", () => {
     });
   });
 
+  it("reads where a session is meant to be ridden: labels first, then the mark, the type and the name (25 December 2026)", () => {
+    const at = (w: { name?: string; type?: string; indoor?: boolean | null; tags?: string[] }) => whereOf({ name: "Tempo con scatti · 1h12'", ...w });
+    expect(at({ tags: ["RCA", "Indoor"] })).toBe("indoor");
+    expect(at({ tags: ["RCA", "Outdoor"] })).toBe("outdoor");
+    expect(at({ tags: ["Outdoor", "Indoor"] })).toBe("both");
+    expect(at({ tags: ["indoor", "vo2max"] })).toBe("indoor");
+    expect(at({ tags: ["RCA"] })).toBeUndefined();
+    expect(at({ indoor: true })).toBe("indoor");
+    expect(at({ type: "VirtualRide" })).toBe("indoor");
+    expect(at({ name: "VO2 5x3 Indoor" })).toBe("indoor");
+    // `false` is Intervals.icu's default, not a road session.
+    expect(at({ indoor: false })).toBeUndefined();
+    // The label wins over the name.
+    expect(at({ name: "Indoor drill", tags: ["Outdoor"] })).toBe("outdoor");
+    const [folder] = buildLibrary([{ id: 1, name: "A", folder_id: 1, tags: ["Indoor"] }, { id: 2, name: "B", folder_id: 1 }], [{ id: 1, name: "Workouts" }], null);
+    expect(folder.workouts.map((w) => w.where)).toEqual(["indoor", undefined]);
+  });
+
   it("writes a trainer session as an indoor event, so Intervals.icu uses the indoor FTP", () => {
     // Asked for the trainer, or named "… Indoor" in the library (most of those do not carry the flag).
     expect(eventFromLibrary({ id: 1, name: "VO2 5x3" }, "2026-11-17", true).indoor).toBe(true);
@@ -136,7 +154,7 @@ describe("library", () => {
   it("gives the engine only the Road Cycling Academy folder when it has sessions (19 December 2026)", () => {
     const workouts = [
       { id: 1, name: "VO2 5x4", folder_id: 1 },
-      { id: 2, name: "Tempo With Spikes · 1h12'", folder_id: 2 },
+      { id: 2, name: "Tempo con scatti · 1h12'", folder_id: 2 },
       { id: 3, name: "Threshold · 1h", folder_id: 2 },
     ];
     const all = buildLibrary(workouts, [{ id: 1, name: "MasCoach Coach" }, { id: 2, name: ENGINE_FOLDER }], null);

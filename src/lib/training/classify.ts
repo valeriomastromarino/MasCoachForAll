@@ -1,7 +1,7 @@
 // What a library workout is, read from its blocks (time at each fraction of FTP) and, for tests and race-week sessions,
 // from its name. The class decides where a workout can go in a week: anything with work above Z2 is a "quality" session,
 // threshold, VO2max and anaerobic ones are also "hard" (proposal of 10 November 2026, docs/motore-allenamenti-…).
-import type { LibraryWorkout } from "@/lib/calendar";
+import type { LibraryWorkout, SessionPlace } from "@/lib/calendar";
 import { ZONE_MID, zoneOfFraction } from "@/lib/workout";
 
 export type WorkoutClass = "recupero" | "z2" | "tempo" | "sweetspot" | "soglia" | "vo2" | "anaerobico" | "sprint" | "test" | "gara";
@@ -37,7 +37,10 @@ export type Classified = {
   /** Work above Z2 that counts as one of the week's quality sessions (a long ride with some tempo does not). */
   quality: boolean;
   mtb: boolean;
+  /** Made for the trainer only: by its label in the library, its mark on the calendar or its name. */
   indoor: boolean;
+  /** Where it is meant to be ridden, when something says it (a library without labels only marks the trainer sessions). */
+  where: SessionPlace | null;
   fasted: boolean;
   /** Longest single block above Z2, minutes: short for repeats, long for steady work. */
   longestWork: number;
@@ -177,6 +180,8 @@ function classify(w: LibraryWorkout): Classified {
     }
   }
 
+  const where: SessionPlace | null = w.where ?? (w.indoor === true || w.type === "VirtualRide" || /indoor/i.test(name) ? "indoor" : null);
+
   return {
     w,
     cls,
@@ -185,7 +190,8 @@ function classify(w: LibraryWorkout): Classified {
     hard: w.race === true || HARD.includes(cls),
     quality: w.race === true || QUALITY.includes(cls),
     mtb: /\b(mtb|xc)\b/i.test(name),
-    indoor: /indoor/i.test(name),
+    indoor: where === "indoor",
+    where,
     fasted: /fasted/i.test(name),
     longestWork: m(longest),
     work: Math.round(work * 10) / 10,

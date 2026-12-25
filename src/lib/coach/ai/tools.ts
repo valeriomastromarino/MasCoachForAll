@@ -5,7 +5,7 @@ import type { DashboardData } from "@/lib/dashboard";
 import { addDays, weekStart } from "@/lib/dates";
 import type { AthleteProfile } from "@/lib/profile/profile";
 import { type LifeCategory, type LifeEvent, lifeFrom } from "@/lib/training/life";
-import { planFromToday, type PlanWeek, RAMP_TARGET, type RampLevel, type SeasonSetup } from "@/lib/training/season";
+import { placeSay, planFromToday, type PlanWeek, RAMP_TARGET, type RampLevel, type SeasonSetup } from "@/lib/training/season";
 import { classifyWorkout } from "@/lib/training/suggest";
 import type { Action, TodayOverrides } from "../chat/context";
 import { COACH_TOOLS } from "../tools";
@@ -57,7 +57,7 @@ const searchLibrary: AiTool = {
       minuti_min: { type: "number" },
       minuti_max: { type: "number" },
       nome_contiene: { type: "string", description: "Parte del nome, es. «threshold», «fasted»" },
-      luogo: { type: "string", enum: ["rulli", "fuori"], description: "rulli = allenamenti con «indoor» nel nome; fuori = gli altri" },
+      luogo: { type: "string", enum: ["rulli", "fuori"], description: "rulli = allenamenti pensati per i rulli; fuori = gli altri; quelli adatti a tutti e due compaiono in entrambi" },
       escludi_mtb: { type: "boolean", description: "Default true: niente allenamenti MTB per chi fa strada" },
     },
     additionalProperties: false,
@@ -74,7 +74,7 @@ const searchLibrary: AiTool = {
     const rows = lib.folders.flatMap((f) =>
       f.workouts.map((w) => {
         const c = classifyWorkout(w);
-        return { id: w.id, nome: w.name, cartella: f.name, durata_min: Math.round(c.mins), tss: Math.round(c.tss), tipo: c.cls, rulli: c.indoor, mtb: c.mtb };
+        return { id: w.id, nome: w.name, cartella: f.name, durata_min: Math.round(c.mins), tss: Math.round(c.tss), tipo: c.cls, rulli: c.indoor || c.where === "both", fuori: !c.indoor, mtb: c.mtb };
       }),
     );
     const found = rows.filter(
@@ -84,7 +84,7 @@ const searchLibrary: AiTool = {
         r.durata_min <= max &&
         (!needle || r.nome.toLowerCase().includes(needle)) &&
         (args.luogo !== "rulli" || r.rulli) &&
-        (args.luogo !== "fuori" || !r.rulli) &&
+        (args.luogo !== "fuori" || r.fuori) &&
         !(noMtb && r.mtb),
     );
     // A spread over durations rather than the first twelve of one folder.
@@ -114,7 +114,7 @@ const planTool: AiTool = {
     const { plan, rows } = summary(setup, snapshot.today, ctl, life);
     const n = Math.min(52, Math.max(1, Number(args.settimane) || 12));
     return {
-      leve: { gara_A: setup.raceA, picco: setup.peak, ramp: setup.ramp, ore_massime: setup.maxHours, stop: setup.stops, scarico_settimane: setup.lightWeeks ?? [], limiti_settimana: setup.weekCaps ?? [], orizzonte_settimane: setup.horizonWeeks },
+      leve: { gara_A: setup.raceA, picco: setup.peak, luogo: placeSay(setup.weekdayPlace), ramp: setup.ramp, ore_massime: setup.maxHours, stop: setup.stops, scarico_settimane: setup.lightWeeks ?? [], limiti_settimana: setup.weekCaps ?? [], orizzonte_settimane: setup.horizonWeeks },
       ctl_oggi: ctl,
       ctl_fine: plan.ctlEnd,
       avvisi: plan.warnings,

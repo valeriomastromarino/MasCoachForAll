@@ -214,6 +214,34 @@ type Layout = { slot: Slot | null; rest: string | null; qualityLeft: number; har
 
 const placeFrom = (answer: string | undefined): Place => (/rulli/i.test(answer ?? "") ? "indoor" : /fuori/i.test(answer ?? "") ? "outdoor" : "any");
 
+/** Minutes on the trainer when the athlete sheet does not say how long (`ruliMax`). */
+const TRAINER_MINS = 75;
+const trainerMins = (profile: SuggestProfile | undefined) => parseCap(profile?.ruliMax) ?? TRAINER_MINS;
+
+/**
+ * Where a day is ridden by the season's choice (25 December 2026): «Rulli» holds from Monday to Friday, Saturday and
+ * Sunday are always outdoors; «Outdoor» holds every day. Null when the season does not say: then the athlete sheet
+ * decides session by session, as before.
+ */
+export function seasonPlace(season: Pick<SeasonPlan, "weekdayPlace"> | null | undefined, date: string): "indoor" | "outdoor" | null {
+  if (!season?.weekdayPlace) return null;
+  return season.weekdayPlace === "indoor" && weekday(date) < 5 ? "indoor" : "outdoor";
+}
+
+/** Where a session of `date` is ridden: what was asked for that day, then the season's choice, then what the athlete sheet says for that kind of session. */
+const placeOn = (input: SuggestInput, date: string, sheet: Place): Place => (input.place && input.place !== "any" ? input.place : (seasonPlace(input.season, date) ?? sheet));
+
+/**
+ * Whether a session picked by hand for `date` is ridden on the trainer: one made only for the trainer always, the others
+ * by the place of the day. One made for the road and longer than the athlete's time on the trainer stays on the road:
+ * whoever picks it means to go out.
+ */
+export function pickedIndoors(c: Classified, date: string, opts: { season?: Pick<SeasonPlan, "weekdayPlace"> | null; profile?: SuggestProfile }): boolean {
+  if (c.indoor) return true;
+  const place = seasonPlace(opts.season, date) ?? (c.quality ? placeFrom(opts.profile?.intervalliDove) : "any");
+  return place === "indoor" && (c.where !== "outdoor" || c.mins <= trainerMins(opts.profile) + 5);
+}
+
 /** The long day of the sheet (Saturday or Sunday), when the athlete rides that day; otherwise the last day they ride. */
 function longDayOf(profile: SuggestProfile, rides: (d: number) => boolean): number | null {
   const named = /sabato/i.test(profile.lunga ?? "") ? 5 : /domenica/i.test(profile.lunga ?? "") ? 6 : null;
@@ -334,7 +362,7 @@ function layoutDay(input: SuggestInput, pw: PlanWeek | null, info: PhaseInfo, da
   const weekend = today >= 5;
   const dayCap = parseCap(weekend ? profile.durataWeekend : profile.durataFeriali) ?? (weekend ? 240 : 120);
   const minLen = Math.max(30, parseCap(profile.sedutaMin) ?? 40);
-  const trainerCap = parseCap(profile.ruliMax) ?? 75;
+  const trainerCap = trainerMins(profile);
   const step = pw?.step ?? 0.5;
   const doseFor = (k: SlotKind) => {
     if (!pw) return 0.5;
@@ -348,7 +376,7 @@ function layoutDay(input: SuggestInput, pw: PlanWeek | null, info: PhaseInfo, da
   if (kindOf.has(today)) {
     const k = kindOf.get(today)!;
     const classes = k === "A" || k === "C" ? info.slotA : info.slotB;
-    const place = input.place && input.place !== "any" ? input.place : placeFrom(profile.intervalliDove);
+    const place = placeOn(input, date, placeFrom(profile.intervalliDove));
     const target = Math.min(dayCap, place === "indoor" ? trainerCap : 75);
     const what = k === "A" || k === "C" ? "VO2max" : CLASS_SAY[classes[0] ?? "soglia"];
     const lightWeek = pw?.kind === "scarico" || pw?.kind === "taper" || pw?.kind === "gara";
@@ -392,6 +420,24 @@ function layoutDay(input: SuggestInput, pw: PlanWeek | null, info: PhaseInfo, da
   if (longToday) {
     // A spare budget lengthens the long ride up to the phase's maximum.
     if (budget !== null && budget > ahead.easy * 110) longTarget = Math.round(Math.min(longCap, longRange.max, longTarget + (budget - ahead.easy * 110) / 0.8));
+    const place = placeOn(input, date, placeFrom(profile.z2Dove));
+    // On the trainer there is no long ride: the day becomes a Z2 as long as the athlete stays there.
+    if (place === "indoor" && trainerCap < longTarget)
+      return {
+        ...base,
+        rest: null,
+        slot: {
+          kind: "long",
+          classes: ["z2"],
+          target: trainerCap,
+          min: Math.min(minLen, trainerCap),
+          max: trainerCap + 5,
+          place,
+          dose: step,
+          late: false,
+          why: `Sarebbe il giorno della lunga: sui rulli resta una Z2 di ${trainerCap} minuti al massimo.`,
+        },
+      };
     return {
       ...base,
       rest: null,
@@ -401,7 +447,7 @@ function layoutDay(input: SuggestInput, pw: PlanWeek | null, info: PhaseInfo, da
         target: longTarget,
         min: Math.max(minLen, Math.round(longTarget * 0.7)),
         max: Math.min(longCap, Math.round(longTarget * 1.2)) + 10,
-        place: placeFrom(profile.z2Dove),
+        place,
         dose: step,
         late: info.long.late && pw?.kind === "carico" && !afterGym(today),
         why:
@@ -419,7 +465,7 @@ function layoutDay(input: SuggestInput, pw: PlanWeek | null, info: PhaseInfo, da
     return {
       ...base,
       rest: null,
-      slot: { kind: "easy", classes: ["gara", "recupero", "z2"], target: 45, min: 25, max: 60, place: "any", dose: 0.5, late: false, openers: true, why: "La vigilia della gara: una breve attivazione con qualche accelerazione, oppure riposo." },
+      slot: { kind: "easy", classes: ["gara", "recupero", "z2"], target: 45, min: 25, max: 60, place: placeOn(input, date, "any"), dose: 0.5, late: false, openers: true, why: "La vigilia della gara: una breve attivazione con qualche accelerazione, oppure riposo." },
     };
   }
   // The race week: after the race a short spin, before it short rides only.
@@ -427,7 +473,7 @@ function layoutDay(input: SuggestInput, pw: PlanWeek | null, info: PhaseInfo, da
     return {
       ...base,
       rest: null,
-      slot: { kind: "easy", classes: ["recupero", "z2"], target: 45, min: 30, max: 60, place: "any", dose: 0.5, late: false, why: "Il giorno dopo la gara: solo recupero, se hai voglia di pedalare." },
+      slot: { kind: "easy", classes: ["recupero", "z2"], target: 45, min: 30, max: 60, place: placeOn(input, date, "any"), dose: 0.5, late: false, why: "Il giorno dopo la gara: solo recupero, se hai voglia di pedalare." },
     };
   }
   // An easy day: what the week still needs, spread over the easy days left, and always shorter than the long ride.
@@ -445,7 +491,7 @@ function layoutDay(input: SuggestInput, pw: PlanWeek | null, info: PhaseInfo, da
       target,
       min: Math.min(minLen, target),
       max: Math.min(easyCap, Math.round(target * 1.3)) + 5,
-      place: "any",
+      place: placeOn(input, date, "any"),
       dose: 0.5,
       late: false,
       beforeQuality: qualityDays.includes(today + 1) || busyQuality.has(today + 1),
@@ -524,11 +570,14 @@ export function suggestWorkout(input: SuggestInput): Suggestion {
     if (choice.id === null) return { kind: "rest", reason: `Riposo. ${whose}` };
     const w = input.library.find((x) => x.id === choice.id);
     // «cambia» on a fixed day: the chat leaves the fixed workout out, and the engine proposes another (26 November 2026).
-    const asked = ov.wantClass || ov.easier || ov.maxMins || (choice.id !== null && input.exclude?.includes(choice.id));
+    const fixed = w ? classifyWorkout(w) : null;
+    // «Rulli» asked for today on a session longer than the athlete's time on the trainer: another one, too (25 December 2026).
+    const tooLong = input.place === "indoor" && fixed !== null && fixed.mins > trainerMins(profile) + 5;
+    const asked = tooLong || ov.wantClass || ov.easier || ov.maxMins || (choice.id !== null && input.exclude?.includes(choice.id));
     const fit = w && !asked ? plannedFits({ ...input, recent: input.recent.filter((a) => !a.planned) }, w) : null;
-    if (w && fit && (fit.ok || (fit.rule === "method" && choice.mine))) {
-      const c = classifyWorkout(w);
-      const indoor = c.indoor || (c.quality && placeFrom(profile.intervalliDove) === "indoor");
+    if (fixed && fit && (fit.ok || (fit.rule === "method" && choice.mine))) {
+      const c = fixed;
+      const indoor = input.place && input.place !== "any" ? input.place === "indoor" : pickedIndoors(c, date, { season: input.season, profile });
       const info = pw ? PHASE_INFO[pw.phase] : null;
       return {
         kind: "workout",
@@ -571,16 +620,17 @@ export function suggestWorkout(input: SuggestInput): Suggestion {
   // Easy versions of a day: the same minutes (a long ride a quarter shorter), nothing above Z2; the reason replaces the slot's.
   let maxZone = 7;
   const whyAt = reasons.push(slot.why) - 1;
+  // An easy ride goes anywhere, unless the season or the athlete say where today is ridden: the sheet's trainer was only for the intervals.
+  const easyPlace = placeOn(input, date, "any");
   const toEasy = (why: string) => {
     const long = slot.kind === "long";
-    // An easy ride goes anywhere: the trainer was only for the intervals.
-    slot = { ...slot, kind: long ? "long" : "easy", classes: ["z2", "recupero"], late: false, place: long ? slot.place : "any" };
+    slot = { ...slot, kind: long ? "long" : "easy", classes: ["z2", "recupero"], late: false, place: long ? slot.place : easyPlace };
     if (long) slot = { ...slot, target: Math.round(slot.target * 0.75), max: Math.round(slot.max * 0.8), min: Math.min(slot.min, 60) };
     reasons[whyAt] = why;
   };
 
   if (readiness === "rosso") {
-    slot = { ...slot, kind: "easy", classes: ["recupero"], target: 40, min: 20, max: 45, late: false, place: "any" };
+    slot = { ...slot, kind: "easy", classes: ["recupero"], target: 40, min: 20, max: 45, late: false, place: easyPlace };
     maxZone = 2;
     reasons.splice(0, reasons.length, "Prontezza rossa: massimo Z1 per 45 minuti, oppure riposo.");
   } else if (readiness === "giallo") {
@@ -621,7 +671,7 @@ export function suggestWorkout(input: SuggestInput): Suggestion {
 
   // Illness, injury and the athlete's requests for today come last.
   if (lifeRule?.kind === "easy") {
-    slot = { ...slot, kind: "easy", classes: ["z2", "recupero"], late: false, place: "any", target: Math.min(slot.target, lifeRule.maxMins ?? 60), max: Math.min(slot.max, lifeRule.maxMins ?? 60), min: Math.min(slot.min, 30) };
+    slot = { ...slot, kind: "easy", classes: ["z2", "recupero"], late: false, place: easyPlace, target: Math.min(slot.target, lifeRule.maxMins ?? 60), max: Math.min(slot.max, lifeRule.maxMins ?? 60), min: Math.min(slot.min, 30) };
     maxZone = 2;
     reasons.unshift(lifeRule.reason);
     if (ov.wantClass && HARD.includes(ov.wantClass)) warnings.push("Ho tenuto Z1-Z2: oggi un lavoro duro non è il caso.");
@@ -642,7 +692,7 @@ export function suggestWorkout(input: SuggestInput): Suggestion {
       if (weekReached) warnings.push("Il carico della settimana è già raggiunto.");
     }
   } else if (ov.easier) {
-    slot = { ...slot, classes: ["z2", "recupero"], late: false, place: slot.kind === "long" ? slot.place : "any" };
+    slot = { ...slot, classes: ["z2", "recupero"], late: false, place: slot.kind === "long" ? slot.place : easyPlace };
     maxZone = 2;
     reasons.push("Su tua richiesta: più facile.");
   }
@@ -657,9 +707,14 @@ export function suggestWorkout(input: SuggestInput): Suggestion {
   }
 
   // ── From the library ───────────────────────────────────────────────────────────────────────────
-  const place: Place = input.place && input.place !== "any" ? input.place : slot.place;
+  const place = slot.place;
   const noMtb = profile.disciplina && !/mtb/i.test(profile.disciplina);
   const trainerCap = parseCap(profile.ruliMax);
+  // On the trainer nothing lasts longer than the athlete accepts there, easy rides included.
+  if (place === "indoor") {
+    const most = trainerMins(profile);
+    slot = { ...slot, target: Math.min(slot.target, most), max: Math.min(slot.max, most + 5), min: Math.min(slot.min, most) };
+  }
   const tssCap = slot.kind === "long" ? Math.max(120, 4.5 * ctl) : Math.max(60, 2.2 * ctl + 30);
   const recentNames = new Map(recent.map((a) => [a.name.trim().toLowerCase(), daysBetween(a.date.slice(0, 10), date)]));
   const classified = input.library.map(classifyWorkout).filter((c) => {
@@ -672,8 +727,9 @@ export function suggestWorkout(input: SuggestInput): Suggestion {
     // The engine picks a fasted ride by itself only for a short easy day that is not the eve of a quality session, never
     // as the long ride (the athlete can still choose one by hand in the Stagione page).
     if (c.fasted && !ov.wantClass && (slot.kind !== "easy" || slot.beforeQuality || c.mins > 90)) return false;
-    // Structured quality work rides fine on the trainer even when the name does not say "Indoor".
-    if (place === "indoor" && !c.indoor && !(c.quality && c.mins <= (trainerCap ?? 60) + 5)) return false;
+    // On the trainer any session short enough can be ridden (the ones made for the road score lower, see `offPlace`);
+    // outdoors never one made only for the trainer.
+    if (place === "indoor" && c.mins > trainerMins(profile) + 5) return false;
     if (place === "outdoor" && c.indoor) return false;
     if (c.indoor && trainerCap && c.mins > trainerCap + 5) return false;
     if (c.maxZone > maxZone) return false;
@@ -682,6 +738,10 @@ export function suggestWorkout(input: SuggestInput): Suggestion {
     if (!ov.wantClass && slot.kind === "easy" && c.aboveZ2 > 10) return false;
     return true;
   });
+  // Made for the road, or an easy ride nothing marks for the trainer: taken indoors only when nothing better is there. It
+  // costs less than a step down in the types wanted, so a road VO2max comes before an easy spin made for the trainer.
+  // Structured quality work without a label rides fine on the trainer.
+  const offPlace = (c: Classified) => place === "indoor" && (c.where === "outdoor" || (c.where === null && !c.quality));
   const fits = (c: Classified, loose: boolean) => (loose ? c.mins <= slot.max + 15 && c.mins >= Math.min(slot.min, 30) : c.mins <= slot.max && c.mins >= slot.min);
 
   // The dose: the work (minutes in the band) at the slot's share of the library's range for that type.
@@ -692,7 +752,7 @@ export function suggestWorkout(input: SuggestInput): Suggestion {
   }
   const shortFirst = !!pw && (pw.phase.startsWith("base") || pw.kind !== "carico");
   const score = (c: Classified, tier: number): number => {
-    let s = 100 - 22 * tier;
+    let s = 100 - 22 * tier - (offPlace(c) ? 15 : 0);
     s -= Math.abs(c.mins - slot.target) / (slot.kind === "long" ? 6 : 4);
     const want = doseOf.get(c.cls);
     if (want !== undefined && (slot.kind === "A" || slot.kind === "B" || slot.kind === "C")) s -= Math.abs(c.work - want) * 1.2;
@@ -731,7 +791,7 @@ export function suggestWorkout(input: SuggestInput): Suggestion {
     label: c.cls === "gara" ? "Attivazione pre-gara" : CLASS_LABEL[c.cls],
     mins: Math.round(c.mins),
     tss: Math.round(c.tss),
-    // Ridden on the trainer when the day asks for it, even if the name does not say "Indoor".
+    // Ridden on the trainer when the day asks for it, whatever the session was made for.
     indoor: c.indoor || place === "indoor",
     reasons: why,
     carbs: carbsFor(c, toleratedCarbs(profile.carboTollerati)),
@@ -827,6 +887,8 @@ export function planWeek(input: SuggestInput, planned: { date: string; workout: 
       tsbYesterday: i === 0 ? input.tsbYesterday : null,
       feeling: i === 0 ? input.feeling : null,
       override: i === 0 ? input.override : undefined,
+      // A place asked for today («Rulli» in Oggi, or in the chat) is not for the whole week.
+      place: i === 0 ? input.place : "any",
     });
     out.push({ date, suggestion: s, planned: null, ...(input.chosen?.some((c) => c.date === date) ? { chosen: true } : {}) });
     if (s.kind === "workout") count(date, s.main.workout);

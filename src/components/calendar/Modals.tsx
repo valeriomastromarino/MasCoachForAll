@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { setCoachPrefill } from "@/lib/coach/chat/prefill";
 import { isTestName } from "@/lib/activities";
-import type { CalendarActivity, CalendarWorkout } from "@/lib/calendar";
+import { type CalendarActivity, type CalendarWorkout, onTrainer } from "@/lib/calendar";
 import { openCoach } from "../nav/openCoach";
 import { forgetRide, prefetchRide } from "../data/rides";
 import { fmt, fmtDuration } from "../format";
@@ -54,7 +54,7 @@ export function WorkoutModal({ w, onClose, onChanged, onMoved, onDeleted }: { w:
       <div className="num mt-2 flex gap-3 text-xs text-muted">
         {w.secs !== null && <span>{fmtDuration(w.secs)}</span>}
         {w.tss !== null && <span>{fmt(w.tss)} TSS</span>}
-        {w.type && <span>{w.type === "Ride" ? "Bici" : w.type === "VirtualRide" ? "Rulli" : w.type}</span>}
+        {w.type && <span>{onTrainer(w) ? "Rulli" : w.type === "Ride" ? "Bici" : w.type}</span>}
         <CoachBadge mark={w.coach} />
       </div>
 

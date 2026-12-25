@@ -182,8 +182,30 @@ export function buildCalendar(
 
 // ── Workout library ─────────────────────────────────────────────────────────────────────────────────
 
-export type LibraryWorkout = Omit<CalendarWorkout, "date" | "id" | "coach"> & { id: number; folder?: string };
+/** Where a library session is meant to be ridden. */
+export type SessionPlace = "indoor" | "outdoor" | "both";
+export type LibraryWorkout = Omit<CalendarWorkout, "date" | "id" | "coach"> & {
+  id: number;
+  folder?: string;
+  /** From the library's labels (`whereOf`); missing when nothing says it. */
+  where?: SessionPlace;
+};
 export type LibraryFolder = { id: number | null; name: string; workouts: LibraryWorkout[] };
+
+/**
+ * Where a library session is meant to be ridden: its labels first («Indoor», «Outdoor» or both), then Intervals.icu's own
+ * mark, the type and the name. Until 25 December 2026 only the name counted, and the Road Cycling Academy sessions, which
+ * carry labels and no «Indoor» in the name, all looked like road sessions.
+ */
+export function whereOf(w: Pick<IcuLibraryWorkout, "name" | "type" | "indoor" | "tags">): SessionPlace | undefined {
+  const label = (re: RegExp) => (w.tags ?? []).some((t) => re.test(t.trim()));
+  const inside = label(/^indoor$/i);
+  const outside = label(/^outdoor$/i);
+  if (inside && outside) return "both";
+  if (inside) return "indoor";
+  if (outside) return "outdoor";
+  return w.indoor === true || w.type === "VirtualRide" || /\bindoor\b/i.test(w.name ?? "") ? "indoor" : undefined;
+}
 
 /**
  * The library folder the engine takes its sessions from when it exists and is not empty
@@ -207,6 +229,7 @@ export function buildLibrary(workouts: IcuLibraryWorkout[], folders: IcuFolder[]
   const groups = new Map<number | null, LibraryWorkout[]>();
   for (const w of workouts) {
     const key = w.folder_id != null && names.has(w.folder_id) ? w.folder_id : null;
+    const where = whereOf(w);
     groups.set(key, [
       ...(groups.get(key) ?? []),
       {
@@ -217,6 +240,7 @@ export function buildLibrary(workouts: IcuLibraryWorkout[], folders: IcuFolder[]
         tss: num(w.icu_training_load),
         description: w.description?.trim() || null,
         blocks: workoutBlocks(w.workout_doc?.steps, ftp),
+        ...(where ? { where } : {}),
       },
     ]);
   }

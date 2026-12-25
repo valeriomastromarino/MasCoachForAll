@@ -61,6 +61,16 @@ describe("mergeWithCloud", () => {
     expect(m.sheet).toBe("# nuova");
     expect(m.season).toEqual(payload.season);
   });
+  it("keeps the season cancelled last, so it can be put back from any device (25 December 2026)", () => {
+    const last = payload.season!;
+    const cancelled = { ...empty, profile: payload.profile, lastSeason: last };
+    const saved = mergeWithCloud(cancelled, payload, { seasonCleared: true });
+    expect(saved).toMatchObject({ season: null, lastSeason: last });
+    expect(decodeCloud(encodeCloud(saved))?.lastSeason).toEqual(last);
+    // A device that knows nothing of it does not wipe it, and a copy without it stays as it was.
+    expect(mergeWithCloud({ ...empty, season: { ...last, start: "2026-12-25" } }, saved).lastSeason).toEqual(last);
+    expect("lastSeason" in mergeWithCloud(empty, payload)).toBe(false);
+  });
   it("lets a cleared plan really clear it, and writes as is when there is no copy yet", () => {
     expect(mergeWithCloud(empty, payload, { seasonCleared: true }).season).toBeNull();
     expect(mergeWithCloud(empty, payload).season).toEqual(payload.season);

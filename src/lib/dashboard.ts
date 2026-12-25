@@ -91,7 +91,8 @@ export type DashboardData = {
   distribution: Distribution & { pattern: DistributionPattern; days: number };
   /** Share of riding time in each Coggan zone over the same window (Z1–Z7). */
   zoneShares: { id: string; share: number }[];
-  weekly: { week: string; load: number; hours: number }[];
+  /** The last 12 weeks: load and hours of every sport, and the hours on the bike. */
+  weekly: { week: string; load: number; hours: number; rideHours: number }[];
   activities: ActivityRow[];
   /** eFTP estimated by Intervals.icu after each riding day, last 12 months. */
   eftp: EftpPoint[];
@@ -235,15 +236,17 @@ export function buildDashboard(raw: RawData, displayDays = 120): DashboardData {
   const zoneTotal = [...zoneSecs.values()].reduce((x, y) => x + y, 0);
   const zoneShares = [...zoneSecs].map(([id, secs]) => ({ id, share: zoneTotal ? secs / zoneTotal : 0 }));
 
-  const weeks = new Map<string, { load: number; hours: number }>();
-  for (let i = 11; i >= 0; i--) weeks.set(weekStart(addDays(today, -7 * i)), { load: 0, hours: 0 });
+  const weeks = new Map<string, { load: number; hours: number; rideHours: number }>();
+  for (let i = 11; i >= 0; i--) weeks.set(weekStart(addDays(today, -7 * i)), { load: 0, hours: 0, rideHours: 0 });
   for (const [d, load] of loadByDate) {
     const w = weeks.get(weekStart(d));
     if (w) w.load += load;
   }
   for (const a of raw.activities) {
     const w = weeks.get(weekStart(a.start_date_local.slice(0, 10)));
-    if (w) w.hours += (a.moving_time ?? 0) / 3600;
+    if (!w) continue;
+    w.hours += (a.moving_time ?? 0) / 3600;
+    if (a.type && RIDE_TYPES.has(a.type)) w.rideHours += (a.moving_time ?? 0) / 3600;
   }
 
   // Strength sessions (not Pilates or stretching): the day after one is no day for intense work (coach prompt §11).
@@ -296,7 +299,7 @@ export function buildDashboard(raw: RawData, displayDays = 120): DashboardData {
     },
     distribution: { ...dist, pattern: classifyDistribution(dist), days: distDays },
     zoneShares,
-    weekly: [...weeks].map(([week, v]) => ({ week, load: Math.round(v.load), hours: v.hours })),
+    weekly: [...weeks].map(([week, v]) => ({ week, load: Math.round(v.load), hours: v.hours, rideHours: v.rideHours })),
     activities: [...rides]
       .sort((a, b) => b.start_date_local.localeCompare(a.start_date_local))
       .slice(0, 15)

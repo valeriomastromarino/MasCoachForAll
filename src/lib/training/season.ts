@@ -70,7 +70,17 @@ export type SeasonSetup = {
    * rest of the plan is rebuilt. `mine` marks the days the athlete moved or changed, the others were the proposal.
    */
   weekPlans?: Record<string, DayChoice[]>;
+  /**
+   * Where Monday to Friday are ridden (25 December 2026): on the trainer or outdoors. Saturday and Sunday are always
+   * outdoors. Missing = not chosen: the athlete sheet decides session by session (`seasonPlace` in suggest.ts).
+   */
+  weekdayPlace?: WeekdayPlace;
 };
+
+export type WeekdayPlace = "indoor" | "outdoor";
+/** The choice in words, for the chat and the coach; null when it was not made. */
+export const placeSay = (p: WeekdayPlace | undefined): string | null =>
+  p === "indoor" ? "rulli da lunedì a venerdì, sabato e domenica fuori" : p === "outdoor" ? "sempre fuori, anche in settimana" : null;
 
 /** A day fixed in a week of the season: a library workout (`id`) or rest (`null`). */
 export type DayChoice = { date: string; id: number | null; mine: boolean };
@@ -111,6 +121,8 @@ export type SeasonPlan = {
   peakWindow: { start: string; end: string } | null;
   rampTarget: number;
   stops: SeasonSetup["stops"];
+  /** Where Monday to Friday are ridden, as chosen in the setup. */
+  weekdayPlace?: WeekdayPlace;
   warnings: string[];
 };
 
@@ -355,6 +367,7 @@ export function planSeason(setup: SeasonSetup, ctl0: number | null, life: LifeEv
     peakWindow: peakWeeks.length ? { start: peakWeeks[0].start, end: peakWeeks[peakWeeks.length - 1].end } : null,
     rampTarget: ramp,
     stops: setup.stops,
+    ...(setup.weekdayPlace ? { weekdayPlace: setup.weekdayPlace } : {}),
     warnings,
   };
 }
@@ -366,6 +379,54 @@ export function planSeason(setup: SeasonSetup, ctl0: number | null, life: LifeEv
  */
 export function planFromToday(setup: SeasonSetup, today: string, ctl: number | null, life: LifeEvent[] = []): SeasonPlan {
   return planSeason({ ...setup, start: today }, ctl, life, setup.start);
+}
+
+// ── A season set up again (25 December 2026) ─────────────────────────────────────────────────────
+// The phases are laid out from the day the season begins, so a season cancelled and set up again would start from Base 1 a
+// second time: it goes on from the training already done by beginning in the past, not today.
+
+/** The phase of this week with `setup` as it stands. */
+export function phaseNow(setup: SeasonSetup, today: string): PhaseId {
+  return planFromToday(setup, today, null).weeks[0].phase;
+}
+
+/** The most weeks a season can begin before today (a plan with no goal has a base of months). */
+const MAX_WEEKS_BACK = 40;
+
+/** The day the season begins so that this week comes right after Base 1: the fewest weeks back that do it, today when this week is not Base 1 anyway. */
+export function startPastBase1(setup: SeasonSetup, today: string): string {
+  const monday = weekStart(today);
+  for (let back = 0; back <= MAX_WEEKS_BACK; back++) {
+    const start = back === 0 ? today : addDays(monday, -7 * back);
+    if (phaseNow({ ...setup, start }, today) !== "base_1") return start;
+  }
+  return today;
+}
+
+/** The last day the season is built for: the race or the end of the peak, the later of the two; without either, the end of its horizon. */
+export function seasonEnd(setup: SeasonSetup): string {
+  const peak = setup.peak ? addDays(weekStart(setup.peak.start), 7 * Math.min(MAX_PEAK_WEEKS, Math.max(1, setup.peak.weeks)) - 1) : "";
+  const race = setup.raceA?.date ?? "";
+  return (peak > race ? peak : race) || addDays(setup.start, 7 * setup.horizonWeeks - 1);
+}
+
+/**
+ * The start of a season that goes on from the training already done. When the one before it (`prev`, just cancelled) had
+ * not reached its goal its own start is kept, so phases and light weeks stay on the same dates; it goes further back only
+ * if that would still leave this week in Base 1.
+ */
+export function startGoingOn(setup: SeasonSetup, prev: SeasonSetup | null, today: string): string {
+  const past = startPastBase1(setup, today);
+  return prev && prev.start < past && seasonEnd(prev) >= today ? prev.start : past;
+}
+
+/**
+ * Riding steadily: at least three hours on the bike in four of the six weeks before this one (`DashboardData.weekly`: the
+ * list of rides stops at the last 15). Then Base 1 counts as already done, also without a season before.
+ */
+export function ridingSteadily(weekly: { week: string; rideHours: number }[], today: string): boolean {
+  const monday = weekStart(today);
+  return weekly.filter((w) => w.week >= addDays(monday, -42) && w.week < monday && w.rideHours >= 3).length >= 4;
 }
 
 /**

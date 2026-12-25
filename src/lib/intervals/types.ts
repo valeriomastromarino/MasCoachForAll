@@ -104,6 +104,8 @@ export type IcuLibraryWorkout = {
   description?: string | null;
   indoor?: boolean | null;
   workout_doc?: { steps?: RawStep[] | null } | null;
+  /** Labels given in the library; «Indoor» and «Outdoor» say where the session is meant to be ridden. */
+  tags?: string[] | null;
 };
 
 export type IcuFolder = { id: number; name?: string | null; type?: string | null };

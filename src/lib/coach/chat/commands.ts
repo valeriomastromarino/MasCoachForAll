@@ -25,6 +25,9 @@ const EASIER = /\b(piu facil\w*|meno dur\w*|piu legger\w*|piu soft|piu tranquill
 const HARDER = /\b(piu dur\w*|piu intens\w*|piu impegnativ\w*|piu tost\w*|piu cattiv\w*)\b/;
 const NEW_KIND = /\b(un|una|un altra|un altro)\s+(soglia|z2|recupero|vo2|vo2max|sweet spot|sweetspot|sprint|tempo|fondo|seduta di \w+|ripetute|anaerobico|uscita facile|sgambata)\b/;
 const LONG_RIDE = /\b(un|una)\s+(lungo|lunga|giro|uscita|uscita lunga)\b/;
+/** Every weekday, or the whole season: «in settimana», «da lunedì a venerdì», «nei feriali»; «la stagione», «un piano», «d'inverno». */
+const WEEKDAYS = /\b(in|durante la|nella) settimana\b|\b(da|dal) lunedi (a|al) venerdi\b|\bferiali\b/;
+const WHOLE_SEASON = /\b(la|nella|una|alla) stagione\b|\b(un|il|nel) piano\b|\b(d|quest|tutto l|in) inverno\b/;
 
 type Frame = {
   t: string;
@@ -93,6 +96,12 @@ export function command(text: string, raw: string, ctx: ChatContext, state: Chat
   }
   if (/\b(sposta|rimanda|anticipa|posticipa)\w*\b.*\btutt[oaie]\b|\btutt[oaie]\b.*\b(sposta|rimanda|anticipa|posticipa)\w*\b/.test(t) && /\bdi (un|uno|1|due|2|tre|3) (giorno|giorni)\b|\b(rimand\w*|posticip\w*|anticip\w*|avanti|indietro)\b/.test(t)) {
     return E.spostaTutto(ctx, state, t);
+  }
+  // «In settimana solo rulli», «metti la stagione outdoor»: the season's choice, not a wish for today (25 December 2026).
+  // «In settimana sono fuori per lavoro» is not about training, «in settimana ho fatto i rulli» is about what was done.
+  const weekPlace = f.question || /\b(sono|saro|sto|resto) fuori\b|\b(lavoro|trasferta|ferie|vacanza|ho fatto|abbiamo fatto|vedere|mostra\w*)\b/.test(t) ? null : placeOf(main);
+  if (weekPlace !== null && (WEEKDAYS.test(main) || (WHOLE_SEASON.test(main) && (f.imperative || /\b(solo|tutt\w*|sempre)\b/.test(main))))) {
+    return W.prefLuogoSettimana(ctx, state, weekPlace ? "indoor" : "outdoor");
   }
   if (/^(programm\w*|pianific\w*|organizzami|preparami|scrivimi|mettimi)\b.*\bsettiman\w*\b/.test(t)) return W.programmaSettimana(ctx, state);
 

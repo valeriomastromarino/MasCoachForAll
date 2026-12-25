@@ -2,7 +2,7 @@
 // the library, carbs, comparisons, explanations. Every number comes from the app's own data and engines.
 import { classifyWorkout, CLASS_LABEL, CLASS_SAY, carbsFor, toleratedCarbs, type WorkoutClass } from "@/lib/training/suggest";
 import { addDays, weekStart } from "@/lib/dates";
-import { planFromToday, PHASE_INFO, RAMP_TARGET, weekFor } from "@/lib/training/season";
+import { placeSay, planFromToday, PHASE_INFO, RAMP_TARGET, weekFor } from "@/lib/training/season";
 import { restrictionOn } from "@/lib/training/life";
 import type { ChatContext, ChatResult, ChatState, Reply } from "./context";
 import { findTerm } from "./glossary";
@@ -147,6 +147,8 @@ export function piano(ctx: ChatContext, state: ChatState): ChatResult {
     lines.push(`Il picco va ${sayRange(plan.peakWindow.start, plan.peakWindow.end)}: ${weeks > 0 ? `mancano circa ${weeks} settimane` : "ci sei dentro"}.`);
   }
   if (ctx.setup.raceA) lines.push(`Gara A: ${ctx.setup.raceA.name ?? ""} ${sayRange(ctx.setup.raceA.date, ctx.setup.raceA.date)}.`.replace("  ", " "));
+  const where = placeSay(ctx.setup.weekdayPlace);
+  if (where) lines.push(`Dove ti alleni: ${where}.`);
   const nextLight = plan.weeks.find((w) => w.start > ctx.today && w.kind === "scarico");
   if (nextLight) lines.push(`Prossima settimana leggera: dal ${Number(nextLight.start.slice(8))}/${nextLight.start.slice(5, 7)}.`);
   const nextUp = plan.weeks.find((w) => w.start > ctx.today);

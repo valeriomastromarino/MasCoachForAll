@@ -2,13 +2,14 @@
 // and the season (always shown first and confirmed with a "sì"), and the life events that reshape the plan.
 import { addDays, weekStart } from "@/lib/dates";
 import { LIFE_LABEL, openLife } from "@/lib/training/life";
-import { RAMP_TARGET, type RampLevel } from "@/lib/training/season";
+import { placeSay, RAMP_TARGET, type RampLevel, type WeekdayPlace } from "@/lib/training/season";
 import type { WorkoutClass } from "@/lib/training/suggest";
 import { type Action, type ChatContext, type ChatResult, type ChatState, type Reply, suggestInput, type TodayOverrides } from "./context";
 import { dayLabel, dayShort, minsText, planImpact, suggestFor, suggestionReply, weekFrom, withOptions } from "./helpers";
 import { BODY_RE, classFrom } from "./intents";
 import { MONTHS, normalize, parseDates, parseHours, parseMinutes, parseRpe, sayDate, sayRange, weekdayFrom, WEEKDAY_NAMES } from "./text";
 import { CLASS_SAY } from "@/lib/training/suggest";
+import { withWeekdayPlace } from "@/lib/training/weeks";
 
 type Patch = Partial<Omit<TodayOverrides, "date">>;
 const ladder: WorkoutClass[] = ["recupero", "z2", "tempo", "sweetspot", "soglia", "vo2", "anaerobico"];
@@ -250,7 +251,14 @@ export function riposoOggi(ctx: ChatContext, state: ChatState): ChatResult {
 export function prefLuogo(ctx: ChatContext, state: ChatState, text: string): ChatResult {
   const t = normalize(text);
   const place = /(rulli|indoor|in casa|piove|freddo|vento)/.test(t) ? "indoor" : "outdoor";
-  return repropose(ctx, state, { place }, place === "indoor" ? "Rulli, allora." : "Fuori, allora.");
+  const lead = place === "indoor" ? "Rulli, allora." : "Fuori, allora.";
+  // «Martedì lo faccio fuori»: that day's session, not today's (until 25 December 2026 it changed today).
+  const span = parseDates(text, ctx.today);
+  if (span && span.from === span.to && span.from > ctx.today) {
+    const s = suggestFor(ctx, span.from, { place });
+    return { reply: suggestionReply(ctx, s, span.from, lead), state: s.kind === "workout" ? withOptions(state, [s.main, ...s.alternatives], span.from) : { ...state, pending: null, awaiting: null } };
+  }
+  return repropose(ctx, state, { place }, lead);
 }
 
 export function prefMinuti(ctx: ChatContext, state: ChatState, text: string): ChatResult {
@@ -272,6 +280,19 @@ export function prefGiorno(ctx: ChatContext, state: ChatState, text: string): Ch
   if (!next.length) return plain(state, { text: "Così non resterebbe nessun giorno per allenarti: dimmi almeno un giorno disponibile.", chips: ["Posso anche il sabato"] });
   const names = next.map((d) => WEEKDAY_NAMES[d].slice(0, 3)).join(", ");
   return ask(state, { type: "set_profile", patch: { giorni: next }, label: `Giorni disponibili: ${names}` }, `${add ? `Aggiungo il ${WEEKDAY_NAMES[wd]}` : `Tolgo il ${WEEKDAY_NAMES[wd]}`}: i giorni diventano ${names}. Lo salvo nella scheda. Confermi?`, ["Nel piano, i giorni liberi restano riposo."]);
+}
+
+/** «In settimana solo rulli», «metti la stagione outdoor»: the season's choice for Monday to Friday, saved after a «sì». */
+export function prefLuogoSettimana(ctx: ChatContext, state: ChatState, place: WeekdayPlace): ChatResult {
+  if (!ctx.setup) return plain(state, { text: "Per scegliere rulli o fuori in settimana mi serve il piano di stagione: apri «Stagione» e impostalo.", chips: ["Cosa faccio oggi?"] });
+  if (ctx.setup.weekdayPlace === place) return plain(state, { text: `La stagione è già così: ${placeSay(place)}.`, chips: ["I prossimi giorni", "Cosa faccio oggi?"] });
+  const { weekPlans } = withWeekdayPlace(ctx.setup, place, ctx.today);
+  return ask(
+    state,
+    { type: "set_season", patch: { weekdayPlace: place, ...(weekPlans ? { weekPlans } : {}) }, label: place === "indoor" ? "Da lunedì a venerdì sui rulli" : "Sempre fuori, anche in settimana" },
+    `Imposto la stagione così: ${placeSay(place)}. Confermi?`,
+    [`Cambiano le proposte; le sedute già su Intervals restano come sono.${place === "indoor" && ctx.profile?.ruliMax ? ` Sui rulli al massimo ${ctx.profile.ruliMax} a seduta, come nella tua scheda.` : ""}`],
+  );
 }
 
 export function prefOre(ctx: ChatContext, state: ChatState, text: string): ChatResult {

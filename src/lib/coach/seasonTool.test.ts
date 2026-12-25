@@ -62,6 +62,16 @@ describe("libreria_allenamenti", () => {
     expect(() => libraryView(LIB, { luogo: "garage" })).toThrow(/luogo/);
   });
 
+  it("a session for both places answers to «rulli» and to «fuori»", () => {
+    const labelled: LibraryData = { folders: [{ id: 3, name: "Piani", workouts: [{ ...wp("A", [[60, 0.68]], 40), where: "indoor" }, { ...wp("B", [[60, 0.68]], 40), where: "outdoor" }, { ...wp("C", [[60, 0.68]], 40), where: "both" }] }] };
+    const by = (luogo: string) => (libraryView(labelled, { luogo }) as { allenamenti: { nome: string; rulli: boolean; anche_fuori?: boolean }[] }).allenamenti;
+    expect(by("rulli").map((w) => w.nome)).toEqual(["A", "C"]);
+    expect(by("fuori").map((w) => w.nome)).toEqual(["B", "C"]);
+    expect(by("rulli")[1]).toMatchObject({ rulli: true, anche_fuori: true });
+    const lines = (libraryView(labelled, {}) as { cartelle: { allenamenti: string[] }[] }).cartelle[0].allenamenti;
+    expect(lines.map((l) => l.split(" · ").pop())).toEqual(["rulli", "fuori", "rulli o fuori"]);
+  });
+
   it("past the limit shows a spread over the durations", () => {
     const v = libraryView(LIB, { minuti_min: 0, massimo: 3 }) as { trovati: number; mostrati: number; allenamenti: { durata_min: number }[] };
     expect(v).toMatchObject({ trovati: 7, mostrati: 3 });
@@ -119,5 +129,18 @@ describe("piano_stagione", () => {
     expect(v.giorni_fissati).toEqual([{ settimana_dal: nextMonday, giorni: [{ data: addDays(nextMonday, 1), allenamento: "VO2 5x3 Indoor", scelto_dall_atleta: true }] }]);
     expect(v.prossimi_7_giorni.map((d) => d.data)).toEqual(Array.from({ length: 7 }, (_, i) => addDays(today, i)));
     for (const d of v.prossimi_7_giorni) expect(d.stato).toBeTruthy();
+    // Where the week is ridden: said among the levers, and followed by the days (25 December 2026).
+    const place = (weekdayPlace?: "indoor" | "outdoor") =>
+      seasonPlanView({ payload: { ...payload, season: { ...payload.season!, weekdayPlace } }, dash, library: LIB, calendar: [], life: [], weeks: 2 }) as unknown as { leve: { luogo: string }; prossimi_7_giorni: { data: string; stato: string; nome?: string; rulli?: boolean }[] };
+    expect(place().leve.luogo).toContain("decide la scheda");
+    expect(place("indoor").leve.luogo).toContain("rulli da lunedì a venerdì");
+    const weekend = (iso: string) => [0, 6].includes(new Date(`${iso}T12:00:00`).getDay());
+    const proposed = (p: "indoor" | "outdoor") => place(p).prossimi_7_giorni.filter((d) => d.nome && d.stato === "proposta dell'app");
+    expect(proposed("indoor").length).toBeGreaterThan(0);
+    for (const d of proposed("indoor")) expect(d.rulli, d.data).toBe(!weekend(d.data));
+    for (const d of proposed("outdoor")) expect(d.rulli, d.data).toBe(false);
+    // The athlete's own pick, a session made only for the trainer, stays on the trainer.
+    const own = place("outdoor").prossimi_7_giorni.find((d) => d.data === addDays(nextMonday, 1));
+    if (own) expect(own).toMatchObject({ nome: "VO2 5x3 Indoor", rulli: true });
   });
 });

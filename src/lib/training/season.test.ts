@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { lightWeekAdvice, planFromToday, planSeason, type SeasonSetup, weekFor, weeklyTssForRamp } from "./season";
+import { addDays } from "@/lib/dates";
+import { buildDashboard } from "../dashboard";
+import { demoData } from "../demo";
+import { lightWeekAdvice, phaseNow, placeSay, planFromToday, planSeason, ridingSteadily, type SeasonSetup, seasonEnd, startGoingOn, startPastBase1, weekFor, weeklyTssForRamp } from "./season";
 
 const base: SeasonSetup = {
   start: "2026-11-05",
@@ -211,6 +214,79 @@ describe("planFromToday keeps the season on its dates", () => {
       const same = now.weeks.find((x) => x.start === w.start)!;
       expect([w.start, w.phase, w.kind, w.step]).toEqual([same.start, same.phase, same.kind, same.step]);
     }
+  });
+});
+
+// A season cancelled and set up again does not start from Base 1 a second time (25 December 2026).
+describe("a season set up again goes on from the training already done", () => {
+  const today = "2026-12-25"; // a Friday
+  const first: SeasonSetup = { ...base, start: "2026-11-05", peak: { start: "2027-05-10", weeks: 8 }, lightWeeks: ["2026-11-30"] };
+  const again: SeasonSetup = { ...first, start: today, lightWeeks: undefined };
+
+  it("from today it would be Base 1 again; the start goes back the fewest weeks that put this week after it", () => {
+    expect(phaseNow(first, today)).toBe("base_2");
+    expect(phaseNow(again, today)).toBe("base_1");
+    const start = startPastBase1(again, today);
+    expect(phaseNow({ ...again, start }, today)).toBe("base_2");
+    expect(phaseNow({ ...again, start: addDays(start, 7) }, today)).toBe("base_1");
+  });
+
+  it("keeps the start of the season just cancelled: the same phases, light weeks and doses, week by week", () => {
+    const start = startGoingOn(again, first, today);
+    expect(start).toBe("2026-11-05");
+    expect(planFromToday({ ...again, start, lightWeeks: first.lightWeeks }, today, 47).weeks).toEqual(planFromToday(first, today, 47).weeks);
+  });
+
+  it("goes further back when the old start is still in Base 1, or when the goal moved away", () => {
+    const young = { ...first, start: "2026-12-10" };
+    expect(phaseNow(young, today)).toBe("base_1");
+    expect(phaseNow({ ...again, start: startGoingOn(again, young, today) }, today)).toBe("base_2");
+    const later: SeasonSetup = { ...again, peak: { start: "2027-08-02", weeks: 8 } };
+    expect(phaseNow({ ...later, start: first.start }, today)).toBe("base_1");
+    expect(phaseNow({ ...later, start: startGoingOn(later, first, today) }, today)).toBe("base_2");
+  });
+
+  it("does not follow a season whose goal is past, and leaves today when the base is not there anyway", () => {
+    const over: SeasonSetup = { ...first, start: "2026-02-02", peak: { start: "2026-08-03", weeks: 8 } };
+    expect(seasonEnd(over)).toBe("2026-09-27");
+    expect(startGoingOn(again, over, today)).toBe(startPastBase1(again, today));
+    const close: SeasonSetup = { ...again, peak: { start: "2027-01-11", weeks: 4 } };
+    expect(phaseNow(close, today)).toBe("build_1");
+    expect(startGoingOn(close, null, today)).toBe(today);
+  });
+
+  it("works without a goal too, and with a race", () => {
+    const free: SeasonSetup = { ...again, peak: null };
+    expect(phaseNow({ ...free, start: startPastBase1(free, today) }, today)).toBe("base_2");
+    const race: SeasonSetup = { ...again, peak: null, raceA: { date: "2027-06-26" } };
+    expect(phaseNow({ ...race, start: startPastBase1(race, today) }, today)).toBe("base_2");
+    expect(seasonEnd(race)).toBe("2027-06-26");
+    expect(seasonEnd({ ...free, start: "2026-11-02", horizonWeeks: 40 })).toBe("2027-08-08");
+  });
+
+  it("reads steady riding from the six weeks before this one: three hours in at least four of them", () => {
+    // The first number is this week, not over yet: it does not count.
+    const weekly = (hours: number[]) => hours.map((rideHours, i) => ({ week: addDays("2026-12-21", -7 * i), rideHours }));
+    expect(ridingSteadily(weekly([0, 8, 8, 6, 9, 7, 8]), today)).toBe(true);
+    expect(ridingSteadily(weekly([5, 8, 0, 6, 9, 2, 8]), today)).toBe(true);
+    expect(ridingSteadily(weekly([9, 8, 0, 0, 9, 2, 8, 9, 9]), today)).toBe(false);
+    expect(ridingSteadily([], today)).toBe(false);
+  });
+
+  it("the dashboard gives six weeks and more of hours on the bike", () => {
+    const dash = buildDashboard(demoData(120));
+    expect(dash.weekly).toHaveLength(12);
+    expect(dash.weekly.some((w) => w.rideHours > 0)).toBe(true);
+    for (const w of dash.weekly) expect(w.rideHours).toBeLessThanOrEqual(w.hours + 1e-9);
+    expect(ridingSteadily(dash.weekly, dash.today)).toBe(true);
+  });
+});
+
+describe("placeSay", () => {
+  it("says where the season is ridden", () => {
+    expect(placeSay("indoor")).toBe("rulli da lunedì a venerdì, sabato e domenica fuori");
+    expect(placeSay("outdoor")).toContain("fuori");
+    expect(placeSay(undefined)).toBeNull();
   });
 });
 

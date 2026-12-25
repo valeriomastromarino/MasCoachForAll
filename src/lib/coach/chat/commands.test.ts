@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { CalendarWorkout } from "@/lib/calendar";
 import { buildDashboard } from "@/lib/dashboard";
-import { addDays } from "@/lib/dates";
+import { addDays, weekStart } from "@/lib/dates";
 import { demoData } from "@/lib/demo";
 import { planFromToday, type SeasonSetup } from "@/lib/training/season";
 import { chat, type ChatContext, type ChatResult, type ChatState, emptyState } from ".";
@@ -130,6 +130,37 @@ describe("the week, races, the small words", () => {
     expect(r.reply.text).toMatch(/pioggia/);
     expect(r.reply.chips?.[0]).toMatch(/falla sui rulli/);
     expect(chat("come gestisco il vento?", wctx, emptyState()).state.focus?.term).toBe("vento");
+  });
+});
+
+describe("rulli or fuori (25 December 2026)", () => {
+  it("«in settimana solo rulli» is the season's choice, saved after a «sì», not a wish for today", () => {
+    for (const m of ["in settimana solo rulli", "da lunedì a venerdì faccio i rulli", "metti la stagione sui rulli", "d'inverno solo rulli", "voglio un piano indoor"]) {
+      const r = one(m);
+      expect(confirm(r), m).toMatchObject({ type: "set_season", patch: { weekdayPlace: "indoor" } });
+      expect(r.reply.text, m).toContain("sabato e domenica fuori");
+      expect(r.overrides, m).toBeUndefined();
+    }
+    for (const m of ["in settimana voglio allenarmi fuori", "metti la stagione outdoor", "nei feriali niente rulli"]) expect(confirm(one(m)), m).toMatchObject({ type: "set_season", patch: { weekdayPlace: "outdoor" } });
+  });
+
+  it("says when it is already so, and drops the days only held from an old proposal", () => {
+    const monday = weekStart(addDays(ctx.today, 7));
+    const setup: SeasonSetup = { ...ctx.setup!, weekdayPlace: "indoor", weekPlans: { [monday]: [{ date: addDays(monday, 1), id: 1, mine: false }, { date: addDays(monday, 2), id: 2, mine: true }] } };
+    expect(chat("in settimana solo rulli", { ...ctx, setup }, emptyState()).reply.text).toContain("già così");
+    const r = chat("in settimana fuori", { ...ctx, setup }, emptyState());
+    expect(confirm(r)?.patch).toEqual({ weekdayPlace: "outdoor", weekPlans: { [monday]: [{ date: addDays(monday, 2), id: 2, mine: true }] } });
+  });
+
+  it("does not take a question, a trip or a ride already done for a choice", () => {
+    for (const m of ["in settimana meglio rulli o fuori?", "in settimana sono fuori per lavoro", "in settimana ho fatto i rulli", "questa settimana faccio tutto sui rulli"]) expect(confirm(one(m))?.type, m).not.toBe("set_season");
+  });
+
+  it("a day named is that day, not today", () => {
+    const r = one(`${FREE} lo faccio fuori`);
+    expect(r.overrides).toBeUndefined();
+    expect(r.reply.text).toMatch(/^Fuori, allora/);
+    expect(one("oggi sui rulli").overrides).toMatchObject({ place: "indoor" });
   });
 });
 

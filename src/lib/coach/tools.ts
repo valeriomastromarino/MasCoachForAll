@@ -459,7 +459,7 @@ export function libraryView(lib: LibraryData, args: Args) {
       nota: "Elenco compatto, senza il testo: «nome · minuti · TSS · tipo · rulli o fuori». Per il testo dei passi richiama con i filtri (tipo, minuti_min, minuti_max, luogo, nome_contiene, cartella).",
       cartelle: lib.folders.map((f) => ({
         cartella: f.name,
-        allenamenti: rows.filter((r) => r.cartella === f.name).map((r) => `${r.w.name} · ${r.mins}' · TSS ${r.tss} · ${CLASS_SAY[r.c.cls]} · ${r.c.indoor ? "rulli" : "fuori"}`),
+        allenamenti: rows.filter((r) => r.cartella === f.name).map((r) => `${r.w.name} · ${r.mins}' · TSS ${r.tss} · ${CLASS_SAY[r.c.cls]} · ${r.c.where === "both" ? "rulli o fuori" : r.c.indoor ? "rulli" : "fuori"}`),
       })),
     };
   }
@@ -479,7 +479,7 @@ export function libraryView(lib: LibraryData, args: Args) {
         (!wanted || r.c.cls === wanted) &&
         r.mins >= min &&
         r.mins <= max &&
-        (!luogo || r.c.indoor === (luogo === "rulli")) &&
+        (!luogo || r.c.where === "both" || r.c.indoor === (luogo === "rulli")) &&
         (!needle || r.w.name.toLowerCase().includes(needle)) &&
         (!folder || r.cartella.toLowerCase().includes(folder)),
     )
@@ -497,7 +497,8 @@ export function libraryView(lib: LibraryData, args: Args) {
       durata_min: r.mins,
       tss: r.tss,
       tipo: CLASS_SAY[r.c.cls],
-      rulli: r.c.indoor,
+      rulli: r.c.indoor || r.c.where === "both",
+      ...(r.c.where === "both" ? { anche_fuori: true } : {}),
       ...(r.c.quality ? { qualita: true } : {}),
       ...(r.c.hard ? { duro: true } : {}),
       minuti_sopra_z2: Math.round(r.c.aboveZ2),
@@ -906,7 +907,7 @@ export const COACH_TOOLS: CoachTool[] = [
         tipo: { type: "string", enum: LIBRARY_CLASSES, description: "Tipo di seduta" },
         minuti_min: { type: "integer", minimum: 0, maximum: 1000, description: "Durata minima in minuti" },
         minuti_max: { type: "integer", minimum: 0, maximum: 1000, description: "Durata massima in minuti" },
-        luogo: { type: "string", enum: ["rulli", "fuori"], description: "rulli = sedute pensate per i rulli; fuori = le altre" },
+        luogo: { type: "string", enum: ["rulli", "fuori"], description: "rulli = sedute pensate per i rulli; fuori = le altre; quelle adatte a tutti e due compaiono in entrambi" },
         nome_contiene: { type: "string", description: "Parte del nome, es. «30/15», «granfondo»" },
         cartella: { type: "string", description: "Parte del nome della cartella, es. «MasCoach Coach»" },
         massimo: { type: "integer", minimum: 1, maximum: 60, description: "Quanti risultati al massimo (default 20)" },
@@ -920,7 +921,7 @@ export const COACH_TOOLS: CoachTool[] = [
     name: "piano_stagione",
     title: "Piano della stagione",
     description:
-      "Il piano della stagione come lo calcola l'app (pagina Stagione), in sola lettura: le leve (inizio, gara A, picco, ramp rate, ore massime, stop, " +
+      "Il piano della stagione come lo calcola l'app (pagina Stagione), in sola lettura: le leve (inizio, gara A, picco, rulli o fuori da lunedì a venerdì, ramp rate, ore massime, stop, " +
       "settimane leggere e di blocco chieste), le settimane con fase, tipo (carico, leggera, stop, taper, gara), TSS, ore, CTL previsto, sedute di qualità e lavori duri massimi, " +
       "i giorni che l'atleta ha fissato nell'app, e la proposta dell'app per i prossimi 7 giorni (fatto, già su Intervals, scelto, proposta, riposo) con gli avvisi. " +
       "Usalo prima di pianificare una settimana o di parlare di fasi: non ricostruire le fasi dalle date.",

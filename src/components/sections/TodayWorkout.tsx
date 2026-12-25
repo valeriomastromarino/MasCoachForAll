@@ -11,7 +11,7 @@ import { PHASE_INFO, planFromToday, weekFor } from "@/lib/training/season";
 import { loadSeason, SEASON_EVENT, seasonSnapshot } from "@/lib/training/seasonStore";
 import { recentFromRides } from "@/lib/training/done";
 import { choicesOf } from "@/lib/training/weeks";
-import { classifyWorkout, fuelFor, type Place, plannedFits, planWeek, type Proposal, suggestWorkout, type SuggestInput, type Suggestion, toleratedCarbs } from "@/lib/training/suggest";
+import { classifyWorkout, fuelFor, type Place, plannedFits, planWeek, type Proposal, seasonPlace, suggestWorkout, type SuggestInput, type Suggestion, toleratedCarbs } from "@/lib/training/suggest";
 import Link from "next/link";
 import { addDays } from "@/lib/dates";
 import { fmt, fmtDuration } from "../format";
@@ -132,7 +132,15 @@ export function TodayWorkout({ data, compact = false }: { data: DashboardData; c
   const planned = usePlanned(today, data.athlete.ftp);
   // What the athlete said in the chat (a place, a time limit, a feeling) counts here too.
   const place: Place = placeChoice !== "any" ? placeChoice : (overrides.place ?? "any");
-  const setPlace = setPlaceChoice;
+  // Where the season has today ridden: that button is on until another place is asked for today.
+  const usualPlace = seasonPlace(season, today);
+  const shownPlace: Place = place !== "any" ? place : (usualPlace ?? "any");
+  /** A tap on the place already asked for, or on the season's own, goes back to the season's choice. */
+  const pickPlace = (p: Place) => {
+    const back = (compact || usualPlace !== null) && (p === place || (p === usualPlace && !overrides.place));
+    setPlaceChoice(back ? "any" : p);
+    setChosen(0);
+  };
 
   const input: SuggestInput | null = useMemo(() => {
     if (!library) return null;
@@ -205,19 +213,20 @@ export function TodayWorkout({ data, compact = false }: { data: DashboardData; c
 
   // The card shows the engine's proposal (not a session already in programme, not a rest day).
   const proposing = !ride && suggestion !== null && planned !== null && !(shownPlanned && !showOther) && suggestion.kind !== "rest";
-  // Phone app: the place matters only for a proposal, so the chips show only then.
+  // Phone app: the place matters only for a proposal, so the chips show only then, and while a place is chosen: until
+  // 25 December 2026, when nothing suited the trainer, the buttons went away with the session and there was no way back.
   const header = (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-sm font-medium">Allenamento di oggi</h2>
-      {!ride && (!compact || proposing) && <div className="flex gap-1" role="group" aria-label="Dove ti alleni oggi">
-        {PLACES.filter(([p]) => !compact || p !== "any").map(([p, label]) => (
+      {!ride && (!compact || proposing || placeChoice !== "any") && <div className="flex gap-1" role="group" aria-label="Dove ti alleni oggi">
+        {PLACES.filter(([p]) => p !== "any" || (!compact && !usualPlace)).map(([p, label]) => (
           <button
             key={p}
             type="button"
-            aria-pressed={place === p}
-            onClick={() => (setPlace(compact && place === p ? "any" : p), setChosen(0))}
+            aria-pressed={shownPlace === p}
+            onClick={() => pickPlace(p)}
             className={compact ? "min-h-11 rounded-full px-4 text-sm" : "rounded-full px-3 py-1 text-xs"}
-            style={{ background: place === p ? "var(--accent-bg)" : "transparent", color: place === p ? "var(--accent-ink)" : "var(--muted)", border: `1px solid ${place === p ? "var(--accent-ink)" : "var(--border)"}` }}
+            style={{ background: shownPlace === p ? "var(--accent-bg)" : "transparent", color: shownPlace === p ? "var(--accent-ink)" : "var(--muted)", border: `1px solid ${shownPlace === p ? "var(--accent-ink)" : "var(--border)"}` }}
           >
             {label}
           </button>

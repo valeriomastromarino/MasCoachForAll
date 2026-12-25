@@ -2,7 +2,7 @@
 
 // Phones: one week at a time, day under day, with the night, races and holidays, rides and planned workouts in full.
 import { IconArrowsExchange, IconCalendarEvent, IconCheck, IconMoon, IconPlus, IconX } from "@tabler/icons-react";
-import type { CalendarActivity, CalendarEvent, CalendarWorkout } from "@/lib/calendar";
+import { type CalendarActivity, type CalendarEvent, type CalendarWorkout, onTrainer } from "@/lib/calendar";
 import type { DayWeather } from "@/lib/weather";
 import { fmt, fmtDuration } from "../format";
 import { type Night, NIGHT_COLOR } from "./Modals";
@@ -52,7 +52,7 @@ function ActivityCard({ a, onOpen }: { a: CalendarActivity; onOpen: () => void }
 export type HoldProps = { onPointerDown: (e: React.PointerEvent<HTMLElement>) => void; onContextMenu: (e: React.MouseEvent) => void; style: React.CSSProperties };
 
 export function WorkoutCard({ w, state, onOpen, hold, ghost = false }: { w: CalendarWorkout; state: WorkoutState; onOpen: () => void; hold?: HoldProps; ghost?: boolean }) {
-  const where = w.type === "VirtualRide" ? "rulli" : w.type === "Ride" ? "strada" : w.type;
+  const where = onTrainer(w) ? "rulli" : w.type === "Ride" ? "strada" : w.type;
   const bits = [where, w.tss !== null ? `${fmt(w.tss)} TSS` : null, w.secs !== null ? fmtDuration(w.secs) : null].filter(Boolean);
   return (
     <button

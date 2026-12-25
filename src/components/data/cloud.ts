@@ -5,7 +5,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { type CloudPayload, mergeWithCloud, type SyncDecision, syncDecision } from "@/lib/profile/cloud";
 import { loadProfile, notifyProfile, saveProfile } from "@/lib/profile/profile";
-import { loadSeason, saveSeason } from "@/lib/training/seasonStore";
+import { loadLastSeason, loadSeason, saveLastSeason, saveSeason } from "@/lib/training/seasonStore";
 import { apiFetch } from "./transport";
 
 export type CloudStatus = { state: "idle" | "saving" | "ok" | "error"; at: string; error: string };
@@ -34,6 +34,7 @@ export function useCloudStatus(): CloudStatus {
 export function currentPayload(now = new Date()): CloudPayload {
   const stored = loadProfile();
   const season = loadSeason();
+  const lastSeason = loadLastSeason();
   return {
     version: 1,
     savedAt: now.toISOString(),
@@ -41,6 +42,7 @@ export function currentPayload(now = new Date()): CloudPayload {
     phenotype: stored?.phenotype ?? null,
     sheet: stored?.sheet ?? null,
     season,
+    ...(lastSeason ? { lastSeason } : {}),
   };
 }
 
@@ -154,6 +156,7 @@ export async function pullCloud(): Promise<CloudPayload | null> {
 
 /** Puts the copy back on this device. Doesn't write to Intervals.icu again. */
 export function applyCloud(p: CloudPayload) {
+  if (p.lastSeason) saveLastSeason(p.lastSeason);
   if (p.season) saveSeason(p.season);
   if (p.profile) saveProfile(p.profile, p.sheet ?? "", p.phenotype, new Date(p.savedAt));
   notifyProfile();

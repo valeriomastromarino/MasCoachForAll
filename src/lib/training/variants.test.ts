@@ -50,6 +50,18 @@ describe("variantsFor", () => {
     }
   });
 
+  it("a version stays where the session is ridden: none made for the other place (25 December 2026)", () => {
+    const pool = [
+      c,
+      classifyWorkout({ ...lib(21, "VO2 A · 1h", vo2Blocks()), where: "indoor" }),
+      classifyWorkout({ ...lib(22, "VO2 B · 1h", vo2Blocks()), where: "outdoor" }),
+      classifyWorkout({ ...lib(23, "VO2 C · 1h", vo2Blocks()), where: "both" }),
+    ];
+    const ids = (indoor: boolean) => variantsFor({ current: { cls: c.cls, name: current.name, mins: c.mins, id: 1 }, indoor, ftp: 250, pool, libraryOnly: true }).map((v) => v.lib!.w.id).sort();
+    expect(ids(true)).toEqual([21, 23]);
+    expect(ids(false)).toEqual([22, 23]);
+  });
+
   it("with the library only, never builds a session: the library ones of the same type and time (19 December 2026)", () => {
     const pool = [
       c,

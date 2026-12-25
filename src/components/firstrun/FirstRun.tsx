@@ -48,6 +48,7 @@ export function Chip({ on, onClick, children }: { on: boolean; onClick: () => vo
   return (
     <button
       type="button"
+      aria-pressed={on}
       onClick={onClick}
       className="mr-1.5 mb-1.5 rounded-full px-3 py-1.5 text-sm"
       style={{ background: on ? "var(--accent-bg)" : "transparent", color: on ? "var(--accent-ink)" : "var(--foreground)", border: `1px solid ${on ? "var(--accent-ink)" : "var(--border)"}` }}

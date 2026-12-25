@@ -162,8 +162,10 @@ const MAX_LIBRARY_ONLY = 6;
 
 /** The other versions of the session, the library ones first; never the format it already is. */
 export function variantsFor(input: VariantInput): Variant[] {
-  const { current, indoor, pool } = input;
-  if (input.libraryOnly) return libraryVersions(input);
+  const { current, indoor } = input;
+  // A version stays where the session is ridden: outdoors none made only for the trainer, on the trainer none made for the road.
+  const pool = input.pool.filter((c) => (indoor ? c.where !== "outdoor" : !c.indoor));
+  if (input.libraryOnly) return libraryVersions({ ...input, pool });
   const formats = FORMATS[current.cls] ?? WHOLE[current.cls] ?? [];
   const secs = Math.round(current.mins * 60);
   const f = input.ftp ?? 250;
@@ -220,7 +222,7 @@ function libraryVersions(input: VariantInput): Variant[] {
   for (const c of sameType) {
     if (out.length >= MAX_LIBRARY_ONLY) break;
     if (used.has(c.w.id)) continue;
-    // "Tempo With Spikes · 1h12'": the name without the time, which the line below already shows.
+    // "Tempo con scatti · 1h12'": the name without the time, which the line below already shows.
     const label = c.w.name.split(" · ").filter((part, i) => i === 0 || !/^(\d+h)?(\d+')?$/.test(part.replace(/\s*\([A-Z]\)$/, ""))).join(" · ");
     out.push(asVariant(`lib-${c.w.id}`, label, "stesso tipo, dalla tua libreria", c));
   }
