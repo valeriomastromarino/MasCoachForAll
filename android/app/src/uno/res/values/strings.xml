@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
-<!-- The single app (flavour «uno»): the widget and the native code are MasCoach's. -->
+<!-- The single app (flavour «uno», first called «MasCoach Uno»): the widget and the native code are the first app's. -->
 <resources>
-    <string name="app_name">MasCoach Uno</string>
-    <string name="title_activity_main">MasCoach Uno</string>
+    <string name="app_name">MasCoach</string>
+    <string name="title_activity_main">MasCoach</string>
 </resources>

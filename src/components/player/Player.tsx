@@ -242,7 +242,7 @@ function Profile({ workout, view, onRecal }: { workout: PlayerWorkout; view: Pla
 }
 
 export const KINDS: DeviceKind[] = ["trainer", "hr", "power"];
-/** The player of MasCoach Uno and MasCoach Rulli also takes the Zwift Click. */
+/** The player of the single app (flavour «uno») and of MasCoach Rulli also takes the Zwift Click. */
 export const KINDS_CLICK: DeviceKind[] = [...KINDS, "click"];
 
 const STATUS_TEXT: Record<DeviceView["status"], string> = {
